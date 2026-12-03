@@ -1,0 +1,100 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://voicebench.local/schemas/voice-dossier-v1.json",
+  "title": "Voice Dossier v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "profile_id", "consent", "language", "sample_set", "traits", "distributions", "context_offsets", "quirk_policy"],
+  "properties": {
+    "schema_version": {"const": "1.0.0"},
+    "profile_id": {"type": "string", "minLength": 1},
+    "consent": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["basis", "attested_at", "scope", "ui_disclosure"],
+      "properties": {
+        "basis": {"enum": ["own_writing", "explicit_permission", "fictional_voice"]},
+        "attested_at": {"type": "string", "format": "date-time"},
+        "scope": {"type": "string", "minLength": 1},
+        "ui_disclosure": {"const": "Recorded attestation; ownership or permission is not independently verified."}
+      }
+    },
+    "language": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["primary", "script", "transliteration_patterns", "code_mixing_pairs"],
+      "properties": {
+        "primary": {"type": "array", "items": {"type": "string"}},
+        "script": {"type": "array", "items": {"type": "string"}},
+        "transliteration_patterns": {"type": "array", "items": {"$ref": "#/$defs/trait"}},
+        "code_mixing_pairs": {"type": "array", "items": {"type": "object", "required": ["languages", "direction", "rate", "evidence"], "properties": {"languages": {"type": "array", "minItems": 2, "items": {"type": "string"}}, "direction": {"type": "string"}, "rate": {"type": "number", "minimum": 0, "maximum": 1}, "evidence": {"$ref": "#/$defs/evidenceRefs"}}}}
+      }
+    },
+    "sample_set": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["sample_count", "sample_ids", "source_clusters", "genre_coverage"],
+      "properties": {
+        "sample_count": {"type": "integer", "minimum": 1},
+        "sample_ids": {"type": "array", "items": {"type": "string"}},
+        "source_clusters": {"type": "array", "items": {"type": "string"}, "description": "Texts or chunks from one original sample share a cluster ID."},
+        "genre_coverage": {"type": "array", "items": {"type": "string"}}
+      }
+    },
+    "traits": {"type": "array", "items": {"$ref": "#/$defs/trait"}},
+    "distributions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["feature", "unit", "summary", "confidence", "evidence"],
+        "properties": {
+          "feature": {"type": "string"},
+          "unit": {"type": "string"},
+          "summary": {"type": "object", "description": "Numeric summaries, histograms, quantiles, or categorical rates; preserve within-author variance."},
+          "confidence": {"type": "number", "minimum": 0, "maximum": 1},
+          "evidence": {"$ref": "#/$defs/evidenceRefs"}
+        }
+      }
+    },
+    "context_offsets": {"type": "array", "items": {"$ref": "#/$defs/trait"}},
+    "quirk_policy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["policy_id", "k", "traits"],
+      "properties": {
+        "policy_id": {"enum": ["fixed_rule", "k_dependent", "none"]},
+        "k": {"type": "integer", "minimum": 1},
+        "traits": {"type": "array", "items": {"type": "object", "required": ["trait_id", "observed_rate", "interval", "effective_observations", "source_cluster_ids", "application_rate_cap", "rhetorical_roles"], "properties": {"trait_id": {"type": "string"}, "observed_rate": {"type": "number", "minimum": 0, "maximum": 1}, "interval": {"type": "array", "minItems": 2, "maxItems": 2, "items": {"type": "number", "minimum": 0, "maximum": 1}}, "effective_observations": {"type": "number", "minimum": 0}, "source_cluster_ids": {"type": "array", "items": {"type": "string"}}, "application_rate_cap": {"type": "number", "minimum": 0, "maximum": 1}, "rhetorical_roles": {"type": "array", "items": {"type": "string"}}}}}
+      }
+    }
+  },
+  "$defs": {
+    "evidenceRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["sample_id", "char_start", "char_end", "quote_sha256"],
+      "properties": {
+        "sample_id": {"type": "string"},
+        "char_start": {"type": "integer", "minimum": 0},
+        "char_end": {"type": "integer", "minimum": 1},
+        "quote_sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"}
+      }
+    },
+    "evidenceRefs": {"type": "array", "items": {"$ref": "#/$defs/evidenceRef"}},
+    "trait": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["trait_id", "category", "description", "status", "confidence", "scope", "evidence"],
+      "properties": {
+        "trait_id": {"type": "string"},
+        "category": {"enum": ["lexical", "syntax_rhythm", "punctuation_typography", "discourse", "pragmatics", "content_habit", "imperfection", "negative_space", "language"]},
+        "description": {"type": "string"},
+        "status": {"enum": ["supported", "tentative", "unknown", "avoid"]},
+        "confidence": {"type": "number", "minimum": 0, "maximum": 1},
+        "scope": {"type": "array", "items": {"type": "string"}},
+        "evidence": {"$ref": "#/$defs/evidenceRefs"}
+      }
+    }
+  }
+}

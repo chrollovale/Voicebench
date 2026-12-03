@@ -1,0 +1,10 @@
+Repair only the listed failing sentences. Keep every passing sentence byte-for-byte unchanged. Address each cited failure without changing any ledger proposition or protected span. Do not add stylistic quirks unless the Dossier supports them for this rhetorical role. If no safe repair exists, return the original sentence and mark it unresolved.
+
+FAILURES:
+{{failure_records_json}}
+
+CONTENT LEDGER:
+{{ledger_json}}
+
+DOSSIER:
+{{dossier_json}}

@@ -1,0 +1,4 @@
+Rewrite this text in clear, neutral, standard prose. Preserve every fact, name, number, caveat, quotation, URL, code span, negation, uncertainty, and stance. Do not imitate the source author or any target writer. Do not add explanations or examples.
+
+SOURCE TEXT:
+{source}

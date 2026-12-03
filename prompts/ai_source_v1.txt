@@ -1,0 +1,3 @@
+Write an original, neutral explanatory mini-article of about 100–150 words on this everyday topic: {topic}.
+
+Use clear standard English, factual wording, and a restrained informational tone. Do not imitate a named author, quote a source, or mention that you are an AI. Do not use a list or a title. Produce only the article.

@@ -1,0 +1,8 @@
+Extract an evidence-linked writing-style dossier from the supplied authorized samples.
+
+Only describe observable writing behavior. Do not infer identity, demographics, beliefs, or biography. Keep topic and named entities out of style traits. For each qualitative trait, include short verbatim evidence candidates and sample IDs; do not invent character offsets or hashes. A deterministic resolver will verify exact spans against the original sample and calculate offsets/hashes before anything is stored. Mark uncertainty instead of guessing. Keep frequency distributions and variance, not only averages. Treat chunks from one original sample as one source cluster. At k <= 3, mark weakly supported quirks tentative.
+
+Return an extraction-response JSON object. The application resolves evidence candidates and then writes a final object conforming to schemas/voice_dossier.schema.json. Do not quote or reproduce long passages. Return a structured error if the samples conflict or are insufficient for a requested trait.
+
+SAMPLES:
+{{authorized_samples_json}}

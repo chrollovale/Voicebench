@@ -1,0 +1,4 @@
+Rewrite the source text in my writing style while preserving its meaning.
+
+SOURCE TEXT:
+{source}

@@ -1,0 +1,151 @@
+from __future__ import annotations
+
+import argparse
+import csv
+import json
+import re
+from collections import Counter, defaultdict
+from pathlib import Path
+from typing import Any
+
+
+ROOT = Path(__file__).resolve().parents[2]
+RUN_DIR = ROOT / "runs" / "tier0"
+
+
+def read_csv(path: Path) -> list[dict[str, str]]:
+    with path.open(encoding="utf-8-sig", newline="") as file:
+        return list(csv.DictReader(file))
+
+
+def split_propositions(value: str) -> list[str]:
+    return [item.strip() for item in value.split("|") if item.strip()]
+
+
+def parse_indexes(value: str, denominator: int, field: str, audit_id: str) -> set[int]:
+    if value.strip().lower() in {"none", "none.", "n/a"}:
+        return set()
+    raw = [part for part in re.split(r"[,;\s]+", value.strip()) if part]
+    indexes = {int(part) for part in raw}
+    invalid = sorted(index for index in indexes if index < 1 or index > denominator)
+    if invalid:
+        raise ValueError(f"{audit_id}: {field} has out-of-range indexes {invalid}")
+    return indexes
+
+
+def summarize(items_path: Path, pairs_path: Path, key_path: Path, output_path: Path) -> dict[str, Any]:
+    items = read_csv(items_path)
+    pairs = read_csv(pairs_path)
+    key = read_csv(key_path)
+    key_by_id = {row["opaque_id"]: row for row in key}
+    item_annotations = []
+    missing: list[str] = []
+    exclusions: list[dict[str, str]] = []
+    errors = Counter()
+    total_source = total_preserved = total_rewrite = total_supported = 0
+    for row in items:
+        audit_id = row["audit_id"]
+        exclude = row.get("exclude_from_calibration", "").strip().lower()
+        exclusion_reason = row.get("exclusion_reason", "").strip()
+        if exclude == "yes":
+            if not exclusion_reason:
+                missing.append(audit_id)
+                continue
+            exclusions.append({"audit_id": audit_id, "reason": exclusion_reason})
+            item_annotations.append({"audit_id": audit_id, "excluded": True, "exclusion_reason": exclusion_reason})
+            continue
+        source_props = split_propositions(row.get("source_propositions", ""))
+        rewrite_props = split_propositions(row.get("rewrite_propositions", ""))
+        critical = row.get("critical_meaning_error", "").strip().lower()
+        if (
+            not source_props
+            or not rewrite_props
+            or exclude != "no"
+            or not row.get("preserved_source_proposition_indexes", "").strip()
+            or not row.get("supported_rewrite_proposition_indexes", "").strip()
+            or critical not in {"yes", "no", "uncertain"}
+        ):
+            missing.append(audit_id)
+            continue
+        preserved = parse_indexes(
+            row.get("preserved_source_proposition_indexes", ""),
+            len(source_props), "preserved_source_proposition_indexes", audit_id,
+        )
+        supported = parse_indexes(
+            row.get("supported_rewrite_proposition_indexes", ""),
+            len(rewrite_props), "supported_rewrite_proposition_indexes", audit_id,
+        )
+        total_source += len(source_props)
+        total_preserved += len(preserved)
+        total_rewrite += len(rewrite_props)
+        total_supported += len(supported)
+        errors[critical] += 1
+        mapped = key_by_id.get(audit_id, {})
+        item_annotations.append({
+            "audit_id": audit_id,
+            "arm": mapped.get("arm"),
+            "k": mapped.get("k"),
+            "writer_id": mapped.get("writer_id"),
+            "source_proposition_count": len(source_props),
+            "preserved_source_proposition_count": len(preserved),
+            "rewrite_proposition_count": len(rewrite_props),
+            "supported_rewrite_proposition_count": len(supported),
+            "critical_meaning_error": critical,
+            "critical_error_type": row.get("critical_error_type", ""),
+        })
+
+    pair_counts: dict[str, Counter[str]] = defaultdict(Counter)
+    pair_missing: list[str] = []
+    for row in pairs:
+        pair_id = row["pair_id"]
+        mapping = key_by_id.get(pair_id, {})
+        voice = row.get("voice_preference", "").strip().lower()
+        meaning = row.get("meaning_preference", "").strip().lower()
+        if voice not in {"left", "right", "tie", "neither"} or meaning not in {"left", "right", "tie", "neither"}:
+            pair_missing.append(pair_id)
+            continue
+        matchup = f"{mapping.get('left_arm')} vs {mapping.get('right_arm')}"
+        pair_counts[matchup][f"voice_{voice}"] += 1
+        pair_counts[matchup][f"meaning_{meaning}"] += 1
+
+    complete = not missing and not pair_missing
+    result: dict[str, Any] = {
+        "status": "complete_annotations" if complete else "annotations_incomplete",
+        "items_total": len(items),
+        "items_annotated": len(item_annotations),
+        "items_missing": missing,
+        "calibration_exclusions": exclusions,
+        "pairs_total": len(pairs),
+        "pairs_annotated": len(pairs) - len(pair_missing),
+        "pairs_missing": pair_missing,
+        "critical_error_labels": dict(errors),
+        "proposition_precision": total_supported / total_rewrite if total_rewrite else None,
+        "proposition_recall": total_preserved / total_source if total_source else None,
+        "proposition_totals": {
+            "source": total_source,
+            "preserved_source": total_preserved,
+            "rewrite": total_rewrite,
+            "supported_rewrite": total_supported,
+        },
+        "pairwise_preferences_by_matchup": {matchup: dict(counts) for matchup, counts in pair_counts.items()},
+        "item_annotations": item_annotations,
+        "thresholds_set": False,
+        "note": "This script summarizes human labels; it never chooses thresholds or opens the test split.",
+    }
+    output_path.write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
+    print(json.dumps(result, ensure_ascii=False, indent=2))
+    return result
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--items", type=Path, default=RUN_DIR / "human_audit_items.csv")
+    parser.add_argument("--pairs", type=Path, default=RUN_DIR / "human_audit_pairs.csv")
+    parser.add_argument("--key", type=Path, default=RUN_DIR / "human_audit_key.csv")
+    parser.add_argument("--output", type=Path, default=RUN_DIR / "human_audit_results.json")
+    args = parser.parse_args()
+    summarize(args.items, args.pairs, args.key, args.output)
+
+
+if __name__ == "__main__":
+    main()

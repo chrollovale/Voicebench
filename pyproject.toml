@@ -1,0 +1,25 @@
+[build-system]
+requires = ["setuptools>=75"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "voicebench"
+version = "0.1.0"
+description = "Reproducible research harness for consent-scoped writing-style transfer"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+  "huggingface-hub==2.5.0",
+  "mlx-lm==0.32.2",
+  "numpy==2.5.5",
+  "requests==2.34.2",
+  "scikit-learn==1.9.1",
+  "sentence-transformers==6.3.0",
+  "torch==2.14.0",
+]
+
+[project.scripts]
+voicebench-walk = "voicebench.walking_skeleton:main"
+voicebench-tier0 = "voicebench.tier0_runner:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]

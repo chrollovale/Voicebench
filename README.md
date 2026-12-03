@@ -1,0 +1,64 @@
+# VoiceBench
+
+Python research and evaluation harness with an experimental Rust/macOS prototype for consent-scoped writing-style transfer. The approved product scope is the user's own writing, explicitly consented voices, and fictional voices. Public dataset authors are evaluation-only, not product targets.
+
+## Walking skeleton
+
+The script compares (prompts are versioned files under `prompts/`):
+
+- **A — one-line zero-shot:** `Rewrite the source text in my writing style while preserving its meaning.` No target samples are supplied. It is a deliberately simple baseline and cannot infer an unseen person's style.
+- **B — naive few-shot:** one plain instruction plus the three raw profile samples and the source text; no Dossier or retrieval.
+
+Both use one pinned local model: `mlx-community/Qwen2.5-1.5B-Instruct-4bit`, snapshot `8b403126fc14f14cfc99bb4cfa72ecbc129ea677`. Temperature `0.3`, top-p `0.9`, seeds `17, 23, 42`, and max output `384` tokens are pinned in `configs/walking_skeleton.json`. Each arm/author/seed call is cached by prompt hash and run configuration in `runs/walking_skeleton/outputs.jsonl`.
+
+## Data and interpretation
+
+Data source: the Blog Authorship Corpus mirror `tasksource/blog_authorship_corpus`, pinned at `8d658f137b1844d28b533f67888a6d244f6cc28a`. The source corpus contains old online blog posts; adult authors only are selected for this run, and author IDs are replaced with opaque run IDs. The Hub mirror reports Apache-2.0, while the canonical corpus has historically been distributed for non-commercial research. For this harness, use is evaluation-only: do not redistribute its text or use it for product training without a rights review.
+
+The completed walking skeleton uses 20 writers with three short profile examples and two unseen short references each. Its cached outputs and summary are in ignored `runs/walking_skeleton/`. The expanded M0 selection is in ignored `runs/tier0/`: 20 development writers, 200 held-out writers, 10 profile samples plus two held-out references per writer, all-k short tasks, and five disjoint long-form writers with sources/references ≥800 words. Development baselines, controls, the pinned-model AI source slice, long-form runs, TinyStyler, and both embedding evaluations are cached there. The 200-writer test split remains locked until the blinded development audit sets proposition precision/recall gates, a dated amendment freezes them, and the protocol is frozen.
+
+Short online-post results are proxy evidence only. **Reddit-style results are a proxy for long nonfiction, not evidence of long-nonfiction performance.** The selected corpus is an old web-blog corpus, not Reddit; long-form results must be reported separately. Its upstream terms are research-only/non-commercial; do not redistribute text or use it for product training without a separate rights review.
+
+The walking-skeleton character n-gram and surface-stylometry scores are exploratory, not final voice-fidelity metrics. The Phase 3 contract, Dossier schema, and versioned prompt templates are in `docs/PHASE3_SPEC.md`, `schemas/`, and `prompts/`. M0 uses separate StyleDistance and STAR encoders, in line with STEB's finding that no one embedding wins across all style tasks. TinyStyler is pinned for short-text-only external evaluation at `tinystyler/tinystyler@2a879107b2ec342e57170b82cdc344d5179fa32b`; the 20-writer/three-seed run completed with a memory-mapped checkpoint on CPU. Its Style-Embedding dependency has no declared license in the model card, so keep its use local and research-only pending rights review.
+
+The M0 human audit packet is under ignored `runs/tier0/`: 32 blinded rewrite items, 12 randomized pair comparisons, and a separate mapping key. See `docs/HUMAN_AUDIT_GUIDE.md`. Do not open the key while annotating. The audit is needed before setting proposition precision/recall thresholds or scoring test authors.
+
+## Run
+
+Requires Apple Silicon with Python 3.12 and MLX support.
+
+```bash
+python3.12 -m venv .venv
+.venv/bin/python -m pip install -e .
+.venv/bin/python -m voicebench.walking_skeleton
+PYTHONPATH=src .venv/bin/python -m voicebench.tier0_runner --split dev
+PYTHONPATH=src .venv/bin/python -m voicebench.tier0_runner --long-form
+PYTHONPATH=src .venv/bin/python -m voicebench.tier0_aux_runner --mode controls
+PYTHONPATH=src .venv/bin/python -m voicebench.tier0_aux_runner --mode ai-sources
+PYTHONPATH=src .venv/bin/python -m voicebench.tier0_aux_runner --mode ai-rewrites
+PYTHONPATH=src .venv/bin/python -m voicebench.style_eval --split dev --evaluator star
+PYTHONPATH=src .venv/bin/python -m voicebench.style_eval --split dev --evaluator styledistance
+PYTHONPATH=src .venv/bin/python -m voicebench.tinystyler_runner --split dev
+PYTHONPATH=src .venv/bin/python -m voicebench.style_eval --external-baseline --evaluator star
+PYTHONPATH=src .venv/bin/python -m voicebench.audit_packet --build
+PYTHONPATH=src .venv/bin/python -m voicebench.audit_summary
+```
+
+Outputs and downloaded data stay under ignored local paths: `runs/`, `data/`, and `hf_cache/`. The script does not upload samples or outputs to a hosted inference API.
+
+## Consent attestation
+
+The product must state that consent is a recorded attestation, not verified proof. That attestation does not independently establish that the uploader owns or has permission to use the writing samples.
+
+## macOS application prototype
+
+Build the Rust desktop shell and local MLX worker into `dist/Voicebench.app`:
+
+```bash
+PYTHONPATH=src .venv/bin/python -m unittest discover -s tests -v
+cd app && cargo test
+cd .. && ./scripts/package_macos.sh
+open dist/Voicebench.app
+```
+
+The app uses the project's `.venv` and pinned model cache, so keep the bundle inside this project folder. Input samples, article text, and rewrites stay in memory and are not saved; the app writes only a local consent-attestation record. First-time model setup may download the pinned model weights, but article text is not sent to a hosted inference service. This is an experimental prototype: sentence-level Minimal-Edit checking and proposition/meaning verification are not implemented. Review every output before use. For a portable release, the Python runtime, MLX dependencies, and model would need an installer/first-run setup rather than the current workspace-relative development bundle.

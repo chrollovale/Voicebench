@@ -1,0 +1,7 @@
+Here are samples of my writing. Learn only the style; do not reuse their facts, names, topics, or distinctive phrases. Rewrite the source text in that style. Preserve all meaning, numbers, names, caveats, and stance.
+
+WRITING SAMPLES:
+{samples}
+
+SOURCE TEXT:
+{source}
