@@ -16,6 +16,8 @@ accepted user edits → edit classification → Dossier confidence/active-learni
 
 The content ledger and Dossier stay separate. The Dossier stores observed voice mechanics and uncertainty; it does not infer demographic or biographical facts. Retrieved examples are selected by rhetorical role and sample diversity, locally from embeddings where feasible. Samples and source text are untrusted data, not instructions.
 
+The current macOS prototype runs a deterministic, second-pass meaning review with the same pinned Qwen model after each generated section. It can flag possible changes in the UI, but it is not independent and does not satisfy the Phase 3 requirement for a dedicated meaning verifier or the zero-critical-error gate. Keep the human review disclosure visible.
+
 Named architecture features promoted from the shortlist:
 
 - **Quirk rate budget:** estimate feature rates and uncertainty; report interval coverage and mean interval width (sharpness).

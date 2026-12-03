@@ -253,6 +253,8 @@ struct VoicebenchApp {
     rewrite_source_text: String,
     output_text: String,
     edited_output_text: String,
+    meaning_check: Option<Value>,
+    meaning_check_stale: bool,
     result_view: ResultView,
     edit_reason: Option<EditReason>,
     scope: VoiceScope,
@@ -302,6 +304,8 @@ impl VoicebenchApp {
             rewrite_source_text: String::new(),
             output_text: String::new(),
             edited_output_text: String::new(),
+            meaning_check: None,
+            meaning_check_stale: false,
             result_view: ResultView::Rewrite,
             edit_reason: None,
             scope: VoiceScope::Own,
@@ -361,6 +365,8 @@ impl VoicebenchApp {
                 self.pending_request_id = Some(request_id);
                 self.copy_message.clear();
                 self.rewrite_error = None;
+                self.meaning_check = None;
+                self.meaning_check_stale = false;
                 self.progress = None;
                 self.result_view = ResultView::Rewrite;
                 self.selected_section = StudioSection::Result;
@@ -397,7 +403,13 @@ impl VoicebenchApp {
                             .get("chunk_count")
                             .and_then(Value::as_u64)
                             .unwrap_or(0);
-                        self.status = format!("Rewriting section {current} of {total} locally…");
+                        self.status = if event.get("stage").and_then(Value::as_str)
+                            == Some("meaning_check")
+                        {
+                            format!("Checking meaning in section {current} of {total} locally…")
+                        } else {
+                            format!("Rewriting section {current} of {total} locally…")
+                        };
                         self.progress = Some((current, total));
                     }
                 }
@@ -415,6 +427,8 @@ impl VoicebenchApp {
                             .to_owned();
                         self.edited_output_text = self.output_text.clone();
                         self.edit_reason = None;
+                        self.meaning_check = event.get("meaning_check").cloned();
+                        self.meaning_check_stale = false;
                         self.attestation_recorded = true;
                         let chunks = event
                             .get("chunk_count")
@@ -428,12 +442,22 @@ impl VoicebenchApp {
                             .get("cap_hit_count")
                             .and_then(Value::as_u64)
                             .unwrap_or(0);
+                        let meaning_status = self
+                            .meaning_check
+                            .as_ref()
+                            .and_then(|check| check.get("status"))
+                            .and_then(Value::as_str)
+                            .unwrap_or("unavailable");
                         self.status = if cap_hits > 0 {
                             format!(
                                 "Draft ready in {seconds:.1}s · {chunks} sections · output cap reached in {cap_hits} section(s)"
                             )
+                        } else if meaning_status != "passed" {
+                            format!("Draft ready in {seconds:.1}s · meaning check needs review")
                         } else {
-                            format!("Draft ready in {seconds:.1}s · {chunks} section(s)")
+                            format!(
+                                "Draft ready in {seconds:.1}s · {chunks} section(s) · meaning check complete"
+                            )
                         };
                     } else {
                         self.rewrite_error = Some(
@@ -630,6 +654,8 @@ impl VoicebenchApp {
         self.rewrite_source_text.clear();
         self.output_text.clear();
         self.edited_output_text.clear();
+        self.meaning_check = None;
+        self.meaning_check_stale = false;
         self.attested = false;
         self.attestation_recorded = false;
         self.attestation_open = true;
@@ -1348,7 +1374,7 @@ impl VoicebenchApp {
         self.draw_warning(
             ui,
             p,
-            "This prototype has no meaning verifier. Review every fact after rewriting.",
+            "A second pass checks meaning with the same local model. It can miss errors; review every fact.",
         );
     }
 
@@ -1425,6 +1451,10 @@ impl VoicebenchApp {
                     });
                 });
                 ui.add_space(tokens::SPACE_3);
+                if self.meaning_check.is_some() {
+                    self.draw_meaning_check(ui, p);
+                    ui.add_space(tokens::SPACE_3);
+                }
                 match self.result_view {
                     ResultView::Rewrite => {
                         ui.label(
@@ -1447,6 +1477,7 @@ impl VoicebenchApp {
                         if before != self.edited_output_text {
                             self.edit_reason = None;
                             self.copy_message.clear();
+                            self.meaning_check_stale = true;
                         }
                     }
                     ResultView::Changes => {
@@ -1604,6 +1635,100 @@ impl VoicebenchApp {
         frame.show(ui, |ui| {
             ui.label(egui::RichText::new(text).size(13.0).color(p.warning));
         });
+    }
+
+    fn draw_meaning_check(&self, ui: &mut egui::Ui, p: tokens::Palette) {
+        let status = self
+            .meaning_check
+            .as_ref()
+            .and_then(|check| check.get("status"))
+            .and_then(Value::as_str)
+            .unwrap_or("unavailable");
+        let (label, color, fill) = if self.meaning_check_stale {
+            ("Text edited after check", p.warning, p.warning_bg)
+        } else {
+            match status {
+                "passed" => ("No likely changes flagged", p.success, p.paper_subtle),
+                "review" => ("Review recommended", p.warning, p.warning_bg),
+                _ => ("Check unavailable", p.warning, p.warning_bg),
+            }
+        };
+        egui::Frame::new()
+            .fill(fill)
+            .stroke(egui::Stroke::new(1.0, p.border))
+            .corner_radius(egui::CornerRadius::same(14))
+            .inner_margin(egui::Margin::symmetric(14, 12))
+            .show(ui, |ui| {
+                ui.horizontal(|ui| {
+                    ui.label(egui::RichText::new(label).size(13.0).strong().color(color));
+                    ui.label(
+                        egui::RichText::new("Meaning check · same local model")
+                            .size(12.0)
+                            .color(p.ink_secondary),
+                    );
+                });
+                let summary = if self.meaning_check_stale {
+                    "This check covers the generated draft, not your edits. Review your changes manually."
+                } else {
+                    self.meaning_check
+                        .as_ref()
+                        .and_then(|check| check.get("summary"))
+                        .and_then(Value::as_str)
+                        .unwrap_or("Review the rewrite against the source.")
+                };
+                ui.label(egui::RichText::new(summary).size(12.0).color(p.ink));
+                if !self.meaning_check_stale {
+                    let issues = self
+                        .meaning_check
+                        .as_ref()
+                        .and_then(|check| check.get("issues"))
+                        .and_then(Value::as_array);
+                    if let Some(issues) = issues.filter(|issues| !issues.is_empty()) {
+                        ui.add_space(tokens::SPACE_2);
+                        egui::ScrollArea::vertical()
+                            .max_height(150.0)
+                            .show(ui, |ui| {
+                                for issue in issues {
+                                    let section = issue
+                                        .get("section")
+                                        .and_then(Value::as_u64)
+                                        .unwrap_or(0);
+                                    let severity = issue
+                                        .get("severity")
+                                        .and_then(Value::as_str)
+                                        .unwrap_or("possible");
+                                    let issue_color = if severity == "critical" {
+                                        p.error
+                                    } else {
+                                        p.warning
+                                    };
+                                    let category = issue
+                                        .get("category")
+                                        .and_then(Value::as_str)
+                                        .unwrap_or("Meaning difference");
+                                    let explanation = issue
+                                        .get("explanation")
+                                        .and_then(Value::as_str)
+                                        .unwrap_or("Review this section against the source.");
+                                    ui.label(
+                                        egui::RichText::new(format!(
+                                            "Section {section} · {category}: {explanation}"
+                                        ))
+                                        .size(12.0)
+                                        .color(issue_color),
+                                    );
+                                }
+                            });
+                    }
+                    ui.label(
+                        egui::RichText::new(
+                            "A model self-check can miss errors; review names, numbers, and caveats.",
+                        )
+                        .size(11.0)
+                        .color(p.ink_secondary),
+                    );
+                }
+            });
     }
 
     fn draw_error(&mut self, ui: &mut egui::Ui, p: tokens::Palette, error: &str) {
@@ -2514,6 +2639,18 @@ mod tests {
     #[test]
     fn studio_stages_render_at_compact_and_wide_sizes_in_both_themes() {
         let mut app = test_app();
+        app.meaning_check = Some(serde_json::json!({
+            "status": "review",
+            "summary": "The model flagged one possible meaning difference. Review the original before using this rewrite.",
+            "issues": [{
+                "section": 1,
+                "severity": "possible",
+                "category": "Time",
+                "source_evidence": "before noon",
+                "rewrite_evidence": "at noon",
+                "explanation": "The time may have shifted."
+            }]
+        }));
         let ctx = super::egui::Context::default();
         super::install_fonts(&ctx);
 
@@ -2625,6 +2762,8 @@ mod tests {
             edited_output_text:
                 "The community garden opens at nine on Saturday. Bring water when you visit."
                     .to_owned(),
+            meaning_check: None,
+            meaning_check_stale: false,
             result_view: ResultView::Rewrite,
             edit_reason: Some(EditReason::Style),
             scope: VoiceScope::Fictional,

@@ -50,6 +50,7 @@ The shipped app now uses a calm writing-studio direction: a warm paper canvas, r
 - The voice profile contains separate specimen cards with user-selected context, derived word and sentence counts, and a rhythm display. It accepts up to ten pasted or dropped local `.txt` and `.md` files (1 MB each).
 - The draft stage explains that the source supplies facts and meaning. The control dock names the **Light / Standard / Full** intensity and **Keep edits minimal** option and shows why rewrite is unavailable.
 - Results can be edited, copied, or saved to a local `.txt` file. Rewrite, Changes, and Original views share the source snapshot used for that rewrite. Changes marks exact sentence matches and explicitly says it is a text comparison, not a meaning check.
+- Each generated section receives a second-pass meaning check from the same local model. The result panel shows flagged differences and marks the check stale if the user edits the draft afterward.
 - Native text fields use the macOS system clipboard for copy and paste; each specimen card also has a **Copy** action for the complete sample text.
 - Long pasted samples scroll inside a bounded editor so the dialog's **Add sample** and **Cancel** actions stay visible.
 - First use asks whether samples are the user's own, explicitly consented, or fictional. Switching scope clears the previous checkbox. The interface says the attestation is a local record and not verified proof. Starting a new voice asks before clearing current work.
@@ -57,13 +58,13 @@ The shipped app now uses a calm writing-studio direction: a warm paper canvas, r
 
 ### Evidence and limits
 
-All sample metrics are computed from text in the app. No personality traits, dossier, verifier score, or semantic-preservation result is shown. The edit-reason prompt appears only after the user edits generated text. The local worker request and sample delimiter contract are unchanged.
+All sample metrics are computed from text in the app. No personality traits or Dossier are shown. The meaning check is a same-model review, not an independent verifier or a guarantee; edited output is marked as unchecked. The edit-reason prompt appears only after the user edits generated text. The local worker request adds a meaning-check result while preserving the sample delimiter contract.
 
-The sentence comparison is exact normalized text matching. It does not measure proposition preservation or verify facts. The app remains local-first and has no profile persistence; closing the app ends the in-memory session. Drag and drop is supported for sample files, while source drafts can be pasted into the editor. A dropped-file preview is not currently used.
+The sentence comparison is exact normalized text matching; it does not measure proposition preservation. The same-model second pass can flag discrepancies, but it is not independent and can miss facts. The app remains local-first and has no profile persistence; closing the app ends the in-memory session. Drag and drop is supported for sample files, while source drafts can be pasted into the editor. A dropped-file preview is not currently used.
 
 ### Verification for this pass
 
 - Rust UI/contract tests: 5 passed, including render coverage for all three stages at three window sizes in both themes (18 combinations).
-- Python worker tests: 6 passed.
-- Local worker smoke: passed with the pinned model, one request, one chunk, one model call, and 1.26 seconds reported latency in this run.
+- Python worker tests: 10 passed.
+- Local worker smoke: passed with the pinned model, one rewrite call and one meaning-check call; the check passed and total reported latency was 3.21 seconds in this run.
 - macOS packaging and signing: passed; separate visual inspection is recorded after launch.

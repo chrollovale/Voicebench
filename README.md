@@ -50,9 +50,9 @@ Outputs and downloaded data stay under ignored local paths: `runs/`, `data/`, an
 
 The [latest GitHub Release](https://github.com/chrollovale/Voicebench/releases/latest) provides the app and its checksum file. The pinned model is unchanged from `v0.1.0`:
 
-- [Voicebench-macOS-arm64.zip](https://github.com/chrollovale/Voicebench/releases/download/v0.1.2/Voicebench-macOS-arm64.zip): the Apple Silicon macOS app shell.
+- [Voicebench-macOS-arm64.zip](https://github.com/chrollovale/Voicebench/releases/download/v0.1.3/Voicebench-macOS-arm64.zip): the Apple Silicon macOS app shell.
 - [Qwen2.5-1.5B-Instruct-4bit-8b403126.zip](https://github.com/chrollovale/Voicebench/releases/download/v0.1.0/Qwen2.5-1.5B-Instruct-4bit-8b403126.zip): the exact pinned MLX model snapshot used by the app, with its Apache-2.0 license.
-- [SHA256SUMS.txt](https://github.com/chrollovale/Voicebench/releases/download/v0.1.2/SHA256SUMS.txt): checksums for the app archive and pinned model archive.
+- [SHA256SUMS.txt](https://github.com/chrollovale/Voicebench/releases/download/v0.1.3/SHA256SUMS.txt): checksums for the app archive and pinned model archive.
 
 This is an experimental development build, not a standalone installer. The app needs a Voicebench source checkout and its Python 3.12 environment. To use the release assets, clone this repository, create the environment with the commands in “Run”, then extract the app into the checkout's `dist/` folder and the model archive into `hf_cache/`. The model archive already has the Hugging Face cache directory structure. Finally, open `dist/Voicebench.app`. The app is built for Apple Silicon and ad-hoc signed; it is not notarized.
 
@@ -73,4 +73,4 @@ cd .. && ./scripts/package_macos.sh
 open dist/Voicebench.app
 ```
 
-The app uses the project's `.venv` and pinned model cache, so keep the bundle inside this project folder. Input samples, article text, and rewrites stay in memory and are not saved; the app writes only a local consent-attestation record. First-time model setup may download the pinned model weights, but article text is not sent to a hosted inference service. This is an experimental prototype: sentence-level Minimal-Edit checking and proposition/meaning verification are not implemented. Review every output before use. For a portable release, the Python runtime, MLX dependencies, and model would need an installer/first-run setup rather than the current workspace-relative development bundle.
+The app uses the project's `.venv` and pinned model cache, so keep the bundle inside this project folder. Input samples, article text, and rewrites stay in memory and are not saved; the app writes only a local consent-attestation record. First-time model setup may download the pinned model weights, but article text is not sent to a hosted inference service. Each generated section receives a second-pass meaning check from the same local Qwen model. The check can flag possible changes but is not independent and cannot guarantee correctness; review every result. Sentence-level Minimal-Edit checking remains unimplemented. For a portable release, the Python runtime, MLX dependencies, and model would need an installer/first-run setup rather than the current workspace-relative development bundle.

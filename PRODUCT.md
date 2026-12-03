@@ -28,12 +28,12 @@ One person works in a native macOS window: choose the profile scope, attest, pas
 - English is the evaluation and app baseline. Code-mixing is a real use case, with a small pilot planned after M2.
 - Rewrites run with a pinned local MLX model. Article text, samples, and generated output stay in memory; the app records a local consent attestation with timestamp and scope.
 - Consent is a recorded attestation, not verified proof.
-- Intensity and minimal-edit mode currently guide the prompt. Sentence-level edit classification and proposition/meaning verification are not implemented; people must review every result.
+- Intensity and minimal-edit mode guide the prompt. Each generated section now gets a same-model second-pass meaning check; it is not an independent verifier or a guarantee, and people must review every result. Sentence-level edit classification remains unimplemented.
 - The current app bundle relies on the project's Python environment and local model cache; it is not a portable installer.
 
 ## Evidence on Hand
 
-The implementation is in `app/src/main.rs` and `src/voicebench/local_worker.py`. The research and evaluation harness is documented in `README.md` and `docs/PHASE3_SPEC.md`. Do not invent user testimonials, performance claims, or meaning-preservation guarantees.
+The implementation is in `app/src/main.rs` and `src/voicebench/local_worker.py`; the meaning-check prompt is versioned at `prompts/meaning_check_v1.txt`. The research and evaluation harness is documented in `README.md` and `docs/PHASE3_SPEC.md`. Do not invent user testimonials, performance claims, or meaning-preservation guarantees.
 
 ## Product Principles
 

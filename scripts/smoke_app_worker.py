@@ -72,6 +72,22 @@ def main() -> int:
                 raise RuntimeError("Local rewrite returned an empty output.")
             if response.get("model_revision") != "8b403126fc14f14cfc99bb4cfa72ecbc129ea677":
                 raise RuntimeError("Worker returned an unexpected model revision.")
+            meaning_check = response.get("meaning_check")
+            if not isinstance(meaning_check, dict) or meaning_check.get("status") not in {
+                "passed",
+                "review",
+                "unavailable",
+            }:
+                raise RuntimeError("Worker did not return a meaning check.")
+            if meaning_check.get("status") == "unavailable":
+                raise RuntimeError("Meaning check could not produce a usable result.")
+            if response.get("verification_call_count") != response.get("chunk_count"):
+                raise RuntimeError("Worker did not verify every generated section.")
+            if response.get("model_call_count") != (
+                response.get("rewrite_call_count", 0)
+                + response.get("verification_call_count", 0)
+            ):
+                raise RuntimeError("Worker model call accounting is inconsistent.")
             attestation_file = Path(support_dir) / "consent_attestations.jsonl"
             attestation = json.loads(attestation_file.read_text(encoding="utf-8").strip())
             if attestation.get("scope") != "Fictional voice" or attestation.get("proof_verified") is not False:
@@ -82,6 +98,10 @@ def main() -> int:
                 "response_ok": response["ok"],
                 "chunk_count": response["chunk_count"],
                 "model_call_count": response["model_call_count"],
+                "rewrite_call_count": response["rewrite_call_count"],
+                "verification_call_count": response["verification_call_count"],
+                "meaning_check_status": meaning_check["status"],
+                "meaning_issue_count": len(meaning_check.get("issues", [])),
                 "output_token_count": response["output_token_count"],
                 "latency_seconds": response["latency_seconds"],
                 "cap_hit_count": response["cap_hit_count"],

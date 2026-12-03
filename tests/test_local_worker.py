@@ -6,7 +6,9 @@ import unittest
 from pathlib import Path
 
 from voicebench.local_worker import (
+    build_meaning_check_prompt,
     build_prompt,
+    parse_meaning_check,
     parse_samples,
     record_attestation,
     split_source_into_chunks,
@@ -70,6 +72,36 @@ class LocalWorkerTests(unittest.TestCase):
         self.assertIn("Rewrite only the source passage", prompt)
         self.assertIn("prompt-level minimal-edit guidance", prompt)
         self.assertIn("New source.", prompt)
+
+    def test_meaning_check_prompt_compares_only_source_and_rewrite(self) -> None:
+        prompt = build_meaning_check_prompt(
+            WordTokenizer(),
+            "The meeting starts at nine.",
+            "The meeting starts at ten.",
+        )
+        self.assertIn("semantic-preservation reviewer", prompt)
+        self.assertIn('"source": "The meeting starts at nine."', prompt)
+        self.assertIn('"rewrite": "The meeting starts at ten."', prompt)
+
+    def test_meaning_check_pass_requires_empty_issue_list(self) -> None:
+        result = parse_meaning_check('{"status":"pass","issues":[]}')
+        self.assertEqual(result["status"], "passed")
+        self.assertEqual(result["issues"], [])
+
+    def test_meaning_check_issue_forces_review_even_if_model_says_pass(self) -> None:
+        result = parse_meaning_check(
+            '{"status":"pass","issues":[{"severity":"critical",'
+            '"category":"Time","source_evidence":"at nine",'
+            '"rewrite_evidence":"at ten",'
+            '"explanation":"The time changed."}]}'
+        )
+        self.assertEqual(result["status"], "review")
+        self.assertEqual(result["issues"][0]["severity"], "critical")
+
+    def test_malformed_meaning_check_fails_closed(self) -> None:
+        result = parse_meaning_check("not JSON")
+        self.assertEqual(result["status"], "unavailable")
+        self.assertIn("manually", result["summary"])
 
     def test_attestation_persists_only_scope_metadata(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
