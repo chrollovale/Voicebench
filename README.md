@@ -46,6 +46,17 @@ PYTHONPATH=src .venv/bin/python -m voicebench.audit_summary
 
 Outputs and downloaded data stay under ignored local paths: `runs/`, `data/`, and `hf_cache/`. The script does not upload samples or outputs to a hosted inference API.
 
+## Prebuilt downloads
+
+The [latest GitHub Release](https://github.com/chrollovale/Voicebench/releases/latest) provides two separate assets:
+
+- `Voicebench-macOS-arm64.zip`: the Apple Silicon macOS app shell.
+- `Qwen2.5-1.5B-Instruct-4bit-8b403126.zip`: the exact pinned MLX model snapshot used by the app, with its Apache-2.0 license.
+
+This is an experimental development build, not a standalone installer. The app needs a Voicebench source checkout and its Python 3.12 environment. To use the release assets, clone this repository, create the environment with the commands in “Run”, then extract the app into the checkout's `dist/` folder and the model archive into `hf_cache/`. The model archive already has the Hugging Face cache directory structure. Finally, open `dist/Voicebench.app`. The app is built for Apple Silicon and ad-hoc signed; it is not notarized.
+
+The model files are a quantized MLX conversion from [Qwen2.5-1.5B-Instruct](https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct), pinned at MLX Community revision `8b403126fc14f14cfc99bb4cfa72ecbc129ea677`. The model repository lists Apache-2.0; the license text is included in the archive and at `third_party/QWEN-LICENSE.txt`.
+
 ## Consent attestation
 
 The product must state that consent is a recorded attestation, not verified proof. That attestation does not independently establish that the uploader owns or has permission to use the writing samples.
