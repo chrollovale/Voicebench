@@ -39,3 +39,29 @@ The layout keeps the roomy macOS sidebar and soft surfaces from the user's refer
 - macOS bundle verification: `codesign --verify --deep --strict --verbose=2 dist/Voicebench.app` and `plutil -lint dist/Voicebench.app/Contents/Info.plist`.
 
 This audit-and-pass approach was adapted from **Unslop by Damir Sokolovsky**, licensed under CC BY 4.0: [heydamir/unslop](https://github.com/heydamir/unslop).
+
+## Implemented Studio Pass — December 3, 2026
+
+The shipped app now uses a calm writing-studio direction: a warm paper canvas, restrained plum accent, fine separators, custom vector marks, and readable serif text areas. The reference screenshots informed the macOS sidebar, quiet glass-like cards, and generous spacing; Voicebench keeps the actual writing and evidence cards as its main visuals.
+
+### Screens and controls
+
+- The persistent sidebar switches between **Voice profile**, **Your draft**, and **Rewrite result**. Compact widths retain the same destinations with drawn icons and accessible button labels.
+- The voice profile contains separate specimen cards with user-selected context, derived word and sentence counts, and a rhythm display. It accepts up to ten pasted or dropped local `.txt` and `.md` files (1 MB each).
+- The draft stage explains that the source supplies facts and meaning. The control dock names the **Light / Standard / Full** intensity and **Keep edits minimal** option and shows why rewrite is unavailable.
+- Results can be edited, copied, or saved to a local `.txt` file. Rewrite, Changes, and Original views share the source snapshot used for that rewrite. Changes marks exact sentence matches and explicitly says it is a text comparison, not a meaning check.
+- First use asks whether samples are the user's own, explicitly consented, or fictional. Switching scope clears the previous checkbox. The interface says the attestation is a local record and not verified proof. Starting a new voice asks before clearing current work.
+- Light and dark palettes share semantic warning, error, success, border, control, and paper tokens in `app/src/tokens.rs`.
+
+### Evidence and limits
+
+All sample metrics are computed from text in the app. No personality traits, dossier, verifier score, or semantic-preservation result is shown. The edit-reason prompt appears only after the user edits generated text. The local worker request and sample delimiter contract are unchanged.
+
+The sentence comparison is exact normalized text matching. It does not measure proposition preservation or verify facts. The app remains local-first and has no profile persistence; closing the app ends the in-memory session. Drag and drop is supported for sample files, while source drafts can be pasted into the editor. A dropped-file preview is not currently used.
+
+### Verification for this pass
+
+- Rust UI/contract tests: 5 passed, including render coverage for all three stages at three window sizes in both themes (18 combinations).
+- Python worker tests: 6 passed.
+- Local worker smoke: passed with the pinned model, one request, one chunk, one model call, and 1.26 seconds reported latency in this run.
+- macOS packaging and signing: passed; separate visual inspection is recorded after launch.
