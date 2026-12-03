@@ -6,7 +6,7 @@ PROJECT_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
 APP_PROJECT="${PROJECT_ROOT}/app"
 APP_BUNDLE="${PROJECT_ROOT}/dist/Voicebench.app"
 
-PATH="/Users/lucky/.cargo/bin:${PATH}"
+PATH="${HOME}/.cargo/bin:${PATH}"
 export PATH
 
 cargo build --release --manifest-path "${APP_PROJECT}/Cargo.toml"
