@@ -469,19 +469,9 @@ impl VoicebenchApp {
         if self.edited_output_text.trim().is_empty() {
             return;
         }
-        let result = Command::new("/usr/bin/pbcopy")
-            .stdin(Stdio::piped())
-            .spawn()
-            .and_then(|mut child| {
-                if let Some(mut stdin) = child.stdin.take() {
-                    stdin.write_all(self.edited_output_text.as_bytes())?;
-                }
-                child.wait()
-            });
-        self.copy_message = match result {
-            Ok(status) if status.success() => "Copied".to_owned(),
-            Ok(status) => format!("Clipboard exited with {status}"),
-            Err(error) => format!("Could not access clipboard: {error}"),
+        self.copy_message = match copy_text_to_clipboard(&self.edited_output_text) {
+            Ok(()) => "Copied".to_owned(),
+            Err(error) => error,
         };
     }
 
@@ -1062,6 +1052,15 @@ impl VoicebenchApp {
                 },
             ));
         }
+        if self.copy_message.starts_with("Sample ") {
+            ui.label(egui::RichText::new(&self.copy_message).size(12.0).color(
+                if self.copy_message.ends_with("clipboard") {
+                    p.success
+                } else {
+                    p.error
+                },
+            ));
+        }
         ui.add_space(tokens::SPACE_3);
         egui::ScrollArea::horizontal()
             .id_salt("voice-specimens")
@@ -1185,6 +1184,9 @@ impl VoicebenchApp {
 
     fn draw_sample_card(&mut self, ui: &mut egui::Ui, index: usize, p: tokens::Palette) {
         let mut remove = false;
+        let mut copy = false;
+        let sample_text = self.samples[index].text.clone();
+        let copied_label = format!("Sample {} copied to clipboard", index + 1);
         paper_panel(p, 16, 14).show(ui, |ui| {
             ui.set_min_size(egui::vec2(232.0, 210.0));
             ui.horizontal(|ui| {
@@ -1201,6 +1203,18 @@ impl VoicebenchApp {
                         .clicked()
                     {
                         remove = true;
+                    }
+                    let copy_label = if self.copy_message == copied_label {
+                        "Copied"
+                    } else {
+                        "Copy"
+                    };
+                    if ui
+                        .small_button(copy_label)
+                        .on_hover_text("Copy the full sample text")
+                        .clicked()
+                    {
+                        copy = true;
                     }
                 });
             });
@@ -1236,6 +1250,12 @@ impl VoicebenchApp {
             });
             draw_sample_rhythm(ui, &sample.text, p.accent);
         });
+        if copy {
+            self.copy_message = match copy_text_to_clipboard(&sample_text) {
+                Ok(()) => copied_label,
+                Err(error) => format!("Sample copy failed: {error}"),
+            };
+        }
         if remove {
             self.samples.remove(index);
             self.example_loaded = false;
@@ -1761,14 +1781,25 @@ impl VoicebenchApp {
                         );
                     });
                     ui.add_space(tokens::SPACE_2);
-                    ui.add_sized(
-                        [ui.available_width(), 250.0],
-                        egui::TextEdit::multiline(&mut self.new_sample_text)
-                            .font(reading_font())
-                            .text_color(p.ink)
-                            .background_color(p.paper)
-                            .hint_text("Paste one writing sample here…"),
-                    );
+                    let editor_height =
+                        (ui.ctx().content_rect().height() - 360.0).clamp(140.0, 250.0);
+                    let editor_width = ui.available_width();
+                    egui::ScrollArea::vertical()
+                        .id_salt("add-writing-sample-editor")
+                        .max_height(editor_height)
+                        .min_scrolled_height(editor_height)
+                        .auto_shrink([false, false])
+                        .show(ui, |ui| {
+                            ui.add_sized(
+                                [editor_width, editor_height],
+                                egui::TextEdit::multiline(&mut self.new_sample_text)
+                                    .desired_rows(8)
+                                    .font(reading_font())
+                                    .text_color(p.ink)
+                                    .background_color(p.paper)
+                                    .hint_text("Paste one writing sample here…"),
+                            );
+                        });
                     ui.add_space(tokens::SPACE_3);
                     ui.horizontal(|ui| {
                         ui.label(
@@ -1804,6 +1835,26 @@ impl VoicebenchApp {
             self.add_sample_open = false;
             self.reset_stage_scroll = true;
         }
+    }
+}
+
+fn copy_text_to_clipboard(text: &str) -> Result<(), String> {
+    let mut child = Command::new("/usr/bin/pbcopy")
+        .stdin(Stdio::piped())
+        .spawn()
+        .map_err(|error| format!("Could not access clipboard: {error}"))?;
+    if let Some(mut stdin) = child.stdin.take() {
+        stdin
+            .write_all(text.as_bytes())
+            .map_err(|error| format!("Could not write to clipboard: {error}"))?;
+    }
+    let status = child
+        .wait()
+        .map_err(|error| format!("Could not finish clipboard write: {error}"))?;
+    if status.success() {
+        Ok(())
+    } else {
+        Err(format!("Clipboard exited with {status}"))
     }
 }
 

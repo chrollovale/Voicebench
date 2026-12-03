@@ -50,6 +50,8 @@ The shipped app now uses a calm writing-studio direction: a warm paper canvas, r
 - The voice profile contains separate specimen cards with user-selected context, derived word and sentence counts, and a rhythm display. It accepts up to ten pasted or dropped local `.txt` and `.md` files (1 MB each).
 - The draft stage explains that the source supplies facts and meaning. The control dock names the **Light / Standard / Full** intensity and **Keep edits minimal** option and shows why rewrite is unavailable.
 - Results can be edited, copied, or saved to a local `.txt` file. Rewrite, Changes, and Original views share the source snapshot used for that rewrite. Changes marks exact sentence matches and explicitly says it is a text comparison, not a meaning check.
+- Native text fields use the macOS system clipboard for copy and paste; each specimen card also has a **Copy** action for the complete sample text.
+- Long pasted samples scroll inside a bounded editor so the dialog's **Add sample** and **Cancel** actions stay visible.
 - First use asks whether samples are the user's own, explicitly consented, or fictional. Switching scope clears the previous checkbox. The interface says the attestation is a local record and not verified proof. Starting a new voice asks before clearing current work.
 - Light and dark palettes share semantic warning, error, success, border, control, and paper tokens in `app/src/tokens.rs`.
 
