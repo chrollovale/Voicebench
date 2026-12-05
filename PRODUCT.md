@@ -28,12 +28,12 @@ One person works in a native macOS window: choose the profile scope, attest, pas
 - English is the evaluation and app baseline. Code-mixing is a real use case, with a small pilot planned after M2.
 - Rewrites run with a pinned local MLX model. Article text, samples, and generated output stay in memory; the app records a local consent attestation plus content-free run metadata (settings, seed, counts, status, and latency).
 - Consent is a recorded attestation, not verified proof.
-- Intensity changes the prompt wording, but it is not a measured style-strength guarantee. Minimal-Edit, sample-context offsets, and edit-learning controls are hidden until their engine behavior exists. Each section receives a same-model second-pass review plus deterministic literal checks. Output status is FLAGGED or UNVERIFIED; this build cannot return VERIFIED. The checks are not independent or calibrated, and people must review every result.
+- Intensity changes the prompt wording, but it is not a measured style-strength guarantee. Minimal-Edit, sample-context offsets, and edit-learning controls are hidden until their engine behavior exists. Each section receives a same-model second-pass review, an independent local DeBERTa NLI signal, deterministic meaning heuristics, and literal protected-span checks. The independent model is not calibrated on human-reviewed Voicebench examples. Output status is FLAGGED or UNVERIFIED; this build cannot return VERIFIED. People must review every result.
 - The current app bundle relies on the project's Python environment and local model cache; it is not a portable installer.
 
 ## Evidence on Hand
 
-The implementation is in `app/src/main.rs` and `src/voicebench/local_worker.py`; the meaning-review prompt is versioned at `prompts/meaning_check_v1.txt`. The local API is semver `1.0.0`, with types generated from `schemas/`. The research and evaluation harness is documented in `README.md` and `docs/PHASE3_SPEC.md`. Do not invent user testimonials, performance claims, or meaning-preservation guarantees.
+The implementation is in `app/src/main.rs` and `src/voicebench/local_worker.py`; the meaning-review prompt is versioned at `prompts/meaning_check_v1.txt`. The transient surface-style Dossier and heuristic source ledger are implemented in `style_dossier.py` and `content_ledger.py`. Independent NLI review uses a pinned local DeBERTa checkpoint. The local API is semver `1.0.0`, with types generated from `schemas/`. The research and evaluation harness is documented in `README.md` and `docs/PHASE3_SPEC.md`. Do not invent user testimonials, performance claims, or meaning-preservation guarantees.
 
 ## Product Principles
 

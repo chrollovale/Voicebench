@@ -10,16 +10,20 @@ flowchart LR
   Schemas[JSON Schemas] --> Generator[Contract type generator]
   Generator --> PyTypes[Python TypedDicts]
   Generator --> RustTypes[Rust Serde types]
-  Worker --> Rewrite[Local Qwen rewrite]
+  Worker --> Dossier[Transient evidence-linked Dossier]
+  Worker --> Ledger[Transient heuristic source ledger]
+  Dossier --> Rewrite[Local Qwen rewrite]
+  Ledger --> Rewrite
   Rewrite --> Review[Same-model second pass]
-  Review --> Guard[Deterministic literal checks]
+  Review --> NLI[Independent local DeBERTa NLI]
+  NLI --> Guard[Deterministic and protected-span checks]
   Guard --> Result[FLAGGED or UNVERIFIED]
   Worker --> Support[Application Support metadata]
   UI --> Clipboard[macOS clipboard / save panel]
   Research[Separate Python research harness] --> Datasets[Ignored local datasets and caches]
 ```
 
-The request payload contains the consent scope and attestation, intensity, samples, and source. The worker JSON-serializes samples and source as data, applies size bounds, splits source paragraphs into model-sized chunks, generates each chunk, runs a same-model review, and applies deterministic checks for URLs, digit-form numbers, number/unit pairs, quoted spans, code, negation, modality, and quantifiers. A passing self-review is not independent evidence. The worker therefore emits only `FLAGGED` or `UNVERIFIED`; the native shell also rejects `VERIFIED` unless the report includes a passing independent verifier, a passing red-team suite, only passing checks, and no critical issue.
+The request payload contains the consent scope and attestation, intensity, samples, and source. The worker JSON-serializes samples and source as data, applies size bounds, builds a transient style Dossier and sentence-candidate content ledger, splits the source into model-sized chunks, generates each chunk, runs a same-model review and an independent local DeBERTa NLI signal, and checks protected spans plus deterministic meaning heuristics. The Dossier and ledger are heuristic and are not persisted. The NLI model is distinct from generation, but its retrieval and cutoffs are not calibrated on human-reviewed Voicebench rewrites. Clean output remains `UNVERIFIED`; findings yield `FLAGGED`. The native shell also rejects `VERIFIED` unless the report includes a passing independent verifier, a passing red-team suite, only passing checks, and no critical issue. The red-team/calibration gate has not passed, so this build cannot return `VERIFIED`.
 
 ## Contracts and storage
 
@@ -31,7 +35,7 @@ The app stores only consent-attestation metadata and content-free run traces in 
 
 The Python research harness is separate from the app worker. It owns the pinned public evaluation data, cached generations, frozen author splits, style evaluation, and Tier 0 reports. Its local `data/`, `runs/`, and model caches are ignored. Public authors are evaluation-only and are not product voice profiles. Research scores do not become a user-facing quality claim without the human audit and locked protocol described in `docs/M0_PLAN.md`.
 
-The Dossier and Ledger schemas currently define future interfaces; the app does not extract or consume them. There is no product retrieval index, independent NLI verifier, sentence alignment, targeted repair, profile learning, multi-candidate selection, or long-document global ledger yet.
+The app consumes its transient Dossier and Ledger implementations, but these remain heuristic surface features and sentence candidates rather than semantic proposition extraction. There is no product rhetorical-role embedding index, robust proposition-level alignment/coverage, targeted repair, profile learning, multi-candidate selection, or long-document global ledger/coherence layer yet. The separate research harness has candidate scoring and held-out evaluation, but its components do not flow into product generation or selection.
 
 ## Local API errors
 

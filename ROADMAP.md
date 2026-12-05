@@ -4,15 +4,15 @@ This roadmap records unfinished work from the approved specification. A schema o
 
 ## P0 — before any trust or release claim
 
-- Build a real source ledger, sentence alignment, entity/date/unit normalization, proposition coverage and added-claim checks.
-- Integrate an independent local verifier; calibrate it on human-audited development data and keep the locked test split untouched until thresholds are frozen.
-- Expand the mutation suite and improve recall and faithful-paraphrase false flags to the proposed targets; do not expose VERIFIED before that gate passes.
+- Extend the current heuristic sentence-candidate ledger into proposition extraction, normalized entity/date/unit checks, sentence alignment, and measured coverage/addition checks.
+- Calibrate the integrated independent local NLI verifier on human-audited development data; keep the locked test split untouched until thresholds are frozen.
+- Expand the mutation suite beyond the current 12 mutations / 7 faithful examples, measure per-class recall and false flags on human-reviewed rewrites, and do not expose VERIFIED before that gate passes.
 - Add bounded targeted repair and a hard critical-error gate; unresolved issues must preserve the source span and remain visible.
 - Add migration atomicity, crash/recovery, malformed-frame and parser-fuzz tests.
 
 ## Core product
 
-- Evidence-linked Dossier extraction with confidence states, contradictions, version history, and rollback.
+- Extend the current evidence-linked surface Dossier with semantic extraction, confidence states, contradictory-sample detection, version history, and rollback.
 - Local rhetorical-role retrieval, topic-swap and phrase-bleed checks, k-dependent quirk budget/ablations, and interval coverage/sharpness.
 - Separate rewrite candidate calls with measured diversity and distinct reranking/evaluation verifiers.
 - Implement Minimal-Edit as a measured constraint; record unchanged passing sentence rates by source type. Map intensity levels to documented, evaluated parameters.
