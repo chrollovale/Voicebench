@@ -47,7 +47,7 @@ MAX_CONTEXT_TOKENS = 8192
 CONSENT_DISCLOSURE_VERSION = "2026-12-03-v1"
 REWRITE_PROMPT_VERSION = "rewrite_v1"
 MEANING_PROMPT_VERSION = "meaning_check_v1"
-LITERAL_GUARD_VERSION = "literal_guard_v1"
+MEANING_GUARD_VERSION = "deterministic_meaning_guard_v2"
 MEANING_CHECK_PROMPT_PATH = ROOT / "prompts" / "meaning_check_v1.txt"
 ALLOWED_SCOPES = {
     "My own writing",
@@ -515,7 +515,7 @@ def generate_rewrite(
         "status": output_status,
         "summary": meaning_summary,
         "verifier": "same pinned generation model plus deterministic literal checks",
-        "verifier_version": f"{MEANING_PROMPT_VERSION}+{LITERAL_GUARD_VERSION}",
+        "verifier_version": f"{MEANING_PROMPT_VERSION}+{MEANING_GUARD_VERSION}",
         "independent": False,
         "red_team_gate_passed": False,
         "section_count": len(chunks),
@@ -526,10 +526,10 @@ def generate_rewrite(
                 "version": MEANING_PROMPT_VERSION,
             },
             {
-                "check_id": "literal_preservation",
+                "check_id": "deterministic_meaning_guard",
                 "status": "flagged" if deterministic_issues else "passed",
-                "version": LITERAL_GUARD_VERSION,
-                "details": "Checks URLs, digit-form numbers, number-unit pairs, quotes, code, negation, modal markers, and quantifiers.",
+                "version": MEANING_GUARD_VERSION,
+                "details": "Heuristic checks cover URLs, numbers/units, capitalized entities, quotes, code, operators, simple causal relations, and zero-overlap sentence additions/omissions.",
             },
         ],
         "issues": verification_issues,
@@ -576,7 +576,7 @@ def generate_rewrite(
         "top_p": result["top_p"],
         "seed": seed_base,
         "prompt_versions": [REWRITE_PROMPT_VERSION],
-        "verifier_versions": [MEANING_PROMPT_VERSION, LITERAL_GUARD_VERSION],
+        "verifier_versions": [MEANING_PROMPT_VERSION, MEANING_GUARD_VERSION],
         "source_word_count": len(re.findall(r"\b[\w’'-]+\b", source, flags=re.UNICODE)),
         "profile_sample_count": len(samples),
         "chunk_count": len(chunks),
@@ -672,7 +672,7 @@ def _write_failure_trace(
         "top_p": 0.9,
         "seed": context.get("seed"),
         "prompt_versions": [REWRITE_PROMPT_VERSION],
-        "verifier_versions": [MEANING_PROMPT_VERSION, LITERAL_GUARD_VERSION],
+        "verifier_versions": [MEANING_PROMPT_VERSION, MEANING_GUARD_VERSION],
         "source_word_count": len(re.findall(r"\b[\w’'-]+\b", source, flags=re.UNICODE)) if isinstance(source, str) else 0,
         "profile_sample_count": len(samples),
         "chunk_count": context.get("chunk_count", 0),

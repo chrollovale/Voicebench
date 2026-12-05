@@ -54,3 +54,9 @@
 
 - Run traces record rewrite and verifier call counts separately, prompt/output/verifier token counts, nullable seed when generation never started, and elapsed time for failed attempts.
 - Failure traces receive in-memory run counters so a mid-generation failure records attempted calls and the selected seed instead of a fabricated zero-call run. Text remains excluded.
+
+## 2026-12-05 — Amendment 006: deterministic meaning guard v2
+
+- Extend the review guard with capitalized entity spans, simple causal-relation reversal patterns, zero-overlap sentence omission/addition signals, and coarse normalization for negation/quantifier operators.
+- Keep the controlled 12-mutation / 7-faithful example set unchanged. v2 detects 12/12 mutations and flags 0/7 faithful examples. The synthetic numeric thresholds are met, but this is not a calibrated red-team gate: examples are tiny and synthetic, checks are lexical heuristics, and the semantic reviewer is still the same model. VERIFIED remains unreachable.
+- Version the check as `deterministic_meaning_guard_v2` and disclose that operator normalization can collapse distinctions.

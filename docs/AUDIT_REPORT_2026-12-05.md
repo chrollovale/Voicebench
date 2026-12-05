@@ -116,15 +116,15 @@ The matrix above and defect register are the Phase A starting state. Phase B cha
 | Nested report schema and worker issue fields could drift | RewriteResult references the standalone VerificationReport schema; generated Rust/Python share that type, issue `section` and severity fields match, and run IDs are correlated in the native shell. | Fixed for the current response shape. |
 | Context, session edit labels, and Minimal-Edit appeared to be capabilities | Removed/hid these controls; the app keeps intensity because it changes live prompt wording. | Fixed in UI. Intensity is not a calibrated style-strength contract. |
 | Trace storage migration had no upgrade/rollback evidence and could mix old/new records | Added atomic backup plus fresh v1 trace file, idempotent rerun check, and rollback test using a preserved pre-existing trace and consent file. | Fixed for tested local-file scenario; no crash-injection or encrypted storage. |
-| Deterministic meaning review had no mutation diagnostics | Added a synthetic probe with 12 mutation classes and 7 faithful examples. It detects 8/12 classes and flags 2/7 faithful examples. | Probe exists but fails the proposed thresholds; no calibration or VERIFIED claim. |
+| Deterministic meaning review had no mutation diagnostics | Expanded the guard with entity, simple causal, and zero-overlap sentence checks. Synthetic v2 probe detects 12/12 mutation classes and flags 0/7 faithful examples. | Numeric targets hold only on a tiny synthetic set; calibrated gate remains false and no VERIFIED claim is allowed. |
 
 Open major work remains: independent calibrated NLI, proposition ledger and coverage, entity/date/causal checks, sentence alignment, critical-error repair, long-document global coherence/cancel/resume, actual Minimal-Edit enforcement, multi-candidate retrieval/reranking, Dossier extraction/versioning, learning loop, offline distributable install, signing/notarization/updater, CI, encryption, and a clean-Mac end-to-end release run. Phase B therefore improves honesty and boundaries but does not meet the full definition of done.
 
 ### Current validation
 
 - `cargo test --manifest-path app/Cargo.toml`: 8 passed, 0 failed.
-- `PYTHONPATH=src .venv/bin/python -m unittest discover -s tests -v`: 28 passed, 0 failed.
+- `PYTHONPATH=src .venv/bin/python -m unittest discover -s tests -v`: 29 passed, 0 failed.
 - Generated contract check and `cargo fmt --check`: passed after formatting.
-- Pinned-model smoke: passed; 1 chunk, 1 rewrite call, 1 same-model review call, 2.10 seconds, output UNVERIFIED; trace seed/call/token counters matched the response and no sample/source/output text was present.
-- Synthetic verifier probe: 8/12 mutation classes detected; 2/7 faithful paraphrases flagged; gate failed.
+- Pinned-model smoke: passed; 1 chunk, 1 rewrite call, 1 same-model review call, 2.26 seconds, output UNVERIFIED; trace seed/call/token counters matched the response and no sample/source/output text was present.
+- Synthetic meaning-guard v2 probe: 12/12 mutation classes detected; 0/7 faithful paraphrases flagged; synthetic numeric targets met, but gate remains NOT CALIBRATED.
 - Locked Tier 0 test set, threshold values, source corpus, and evaluator checkpoints were not changed or opened by this Phase B work.

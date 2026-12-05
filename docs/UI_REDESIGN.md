@@ -69,6 +69,6 @@ The sentence comparison is exact normalized text matching; it does not measure p
 
 ### Latest verification — December 5, 2026
 
-- Rust: 8 tests passed. Python: 28 tests passed.
-- Pinned-model smoke: one chunk, two calls, 2.10 seconds; output UNVERIFIED; trace call/token counters matched the response and no user text was present.
-- Synthetic meaning probe: 8/12 mutation classes detected and 2/7 faithful examples flagged. The proposed gate failed; see `EVALUATION_REPORT.md`.
+- Rust: 8 tests passed. Python: 29 tests passed.
+- Pinned-model smoke: one chunk, two calls, 2.26 seconds; output UNVERIFIED; trace call/token counters matched the response and no user text was present.
+- Synthetic meaning probe v2: 12/12 mutation classes detected and 0/7 faithful examples flagged. The numeric targets are met on the tiny synthetic set, but the calibrated gate remains NOT CALIBRATED; see `EVALUATION_REPORT.md`.

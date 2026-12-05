@@ -3,7 +3,7 @@ from __future__ import annotations
 import unittest
 
 from voicebench.meaning_guard import deterministic_meaning_checks
-from scripts.meaning_red_team import FAITHFUL, MUTATIONS
+from scripts.meaning_red_team import FAITHFUL, MUTATIONS, evaluate_probe
 
 
 class MeaningRedTeamProbeTests(unittest.TestCase):
@@ -16,16 +16,24 @@ class MeaningRedTeamProbeTests(unittest.TestCase):
             "url_alteration", "code_alteration",
         }.issubset(classes))
 
-    def test_current_guard_detects_some_but_not_all_mutation_classes(self) -> None:
+    def test_current_guard_detects_mutations_but_remains_uncalibrated(self) -> None:
         detected = [
             bool(deterministic_meaning_checks(source, rewrite))
             for _, source, rewrite in MUTATIONS
         ]
-        self.assertTrue(any(detected))
-        self.assertFalse(all(detected))
+        self.assertTrue(all(detected))
 
     def test_faithful_examples_are_explicitly_measured(self) -> None:
         self.assertGreaterEqual(len(FAITHFUL), 5)
+
+    def test_synthetic_threshold_pass_does_not_enable_red_team_gate(self) -> None:
+        report = evaluate_probe()
+        self.assertTrue(report["synthetic_thresholds_met"])
+        self.assertEqual(report["mutation_classes_detected"], len(MUTATIONS))
+        self.assertEqual(report["faithful_cases_flagged"], 0)
+        self.assertFalse(report["gate_passed"])
+        self.assertEqual(report["gate_status"], "NOT_CALIBRATED")
+        self.assertFalse(report["independent_verifier"])
 
 
 if __name__ == "__main__":

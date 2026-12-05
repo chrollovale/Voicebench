@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Measure the current deterministic literal guard on controlled text mutations.
+"""Measure the current deterministic meaning guard on controlled text mutations.
 
 This is a small engineering probe, not the calibrated M2 red-team gate. It does
 not evaluate the same-model reviewer or establish an independent verifier.
@@ -37,7 +37,7 @@ FAITHFUL = [
 ]
 
 
-def main() -> int:
+def evaluate_probe() -> dict[str, object]:
     mutation_rows = []
     for mutation_class, source, rewrite in MUTATIONS:
         findings = deterministic_meaning_checks(source, rewrite)
@@ -49,8 +49,9 @@ def main() -> int:
     false_flags = sum(bool(deterministic_meaning_checks(source, rewrite)) for source, rewrite in FAITHFUL)
     recall = sum(row["detected"] for row in mutation_rows) / len(mutation_rows)
     false_flag_rate = false_flags / len(FAITHFUL)
+    synthetic_thresholds_met = recall >= 0.95 and false_flag_rate <= 0.05
     report = {
-        "suite": "synthetic_literal_guard_probe_v1",
+        "suite": "synthetic_meaning_guard_probe_v2",
         "mutations": mutation_rows,
         "mutation_detection_recall": recall,
         "mutation_classes_detected": sum(row["detected"] for row in mutation_rows),
@@ -59,16 +60,23 @@ def main() -> int:
         "faithful_cases_flagged": false_flags,
         "faithful_case_count": len(FAITHFUL),
         "proposed_gate": {"critical_class_recall_min": 0.95, "false_flag_rate_max": 0.05},
-        "gate_passed": recall >= 0.95 and false_flag_rate <= 0.05,
+        "synthetic_thresholds_met": synthetic_thresholds_met,
+        "gate_passed": False,
+        "gate_status": "NOT_CALIBRATED",
         "independent_verifier": False,
         "calibrated": False,
         "limitations": [
             "Synthetic examples only; not a human-audited calibration sample.",
-            "Entity swaps, causal reversals, dropped propositions, and added claims are not currently detected.",
+            "Entity, causal, dropped-claim, and added-claim checks are lexical heuristics, not robust semantic verification.",
+            "Coarse operator normalization can collapse distinctions; bidirectional NLI and human calibration are still missing.",
             "A same-model review is correlated with generation and is not measured by this script.",
         ],
     }
-    print(json.dumps(report, indent=2))
+    return report
+
+
+def main() -> int:
+    print(json.dumps(evaluate_probe(), indent=2))
     return 0
 
 

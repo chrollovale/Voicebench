@@ -12,13 +12,13 @@ The locked 200-writer test set has not been scored. The blinded packet exists, b
 
 ## Meaning-check diagnostic
 
-The current synthetic literal-guard probe detected 8/12 injected mutation classes (0.667 recall) and flagged 2/7 faithful paraphrases (0.286 false-flag rate). It misses entity swaps, causal reversals, dropped propositions, and added claims. Its proposed target is ≥0.95 critical-class recall at ≤0.05 false-flag rate; it fails both criteria. These seven faithful examples are too few and synthetic for calibration. This probe is not the Phase C red-team gate and does not establish meaning preservation.
+The current deterministic meaning-guard probe detects 12/12 injected mutation classes (1.0 recall) and flags 0/7 faithful paraphrases (0.0 false-flag rate), meeting the proposed numeric targets on this synthetic set only. The entity, cause/effect, omitted-claim, and added-claim checks are shallow lexical heuristics. Seven faithful examples are too few and synthetic for calibration; there is no independent verifier or human audit. The product red-team gate remains **NOT CALIBRATED** and this result does not establish meaning preservation.
 
 Model-produced “possible” findings are represented as `major` in the shared result schema so the app can display and retain them. This is a provisional review severity mapping, not calibrated confidence or a measured harm level.
 
 ## App end-to-end smoke
 
-On 2026-12-05, the latest pinned local worker smoke completed a fictional-voice rewrite: 1 source chunk, 1 rewrite call, 1 same-model review call, 20 output tokens, 2.10 seconds reported latency, no output-cap hit. The result was **UNVERIFIED**, with zero reported issues. Trace seed/call/token counters matched the response; the temporary trace contained no sample, source, or generated text. This is one synthetic request, not a performance distribution or accuracy evaluation.
+On 2026-12-05, the latest pinned local worker smoke completed a fictional-voice rewrite: 1 source chunk, 1 rewrite call, 1 same-model review call, 20 output tokens, 2.26 seconds reported latency, no output-cap hit. The result was **UNVERIFIED**, with zero reported issues. Trace seed/call/token counters matched the response; the temporary trace contained no sample, source, or generated text. This is one synthetic request, not a performance distribution or accuracy evaluation.
 
 ## Limits
 

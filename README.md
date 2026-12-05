@@ -65,7 +65,7 @@ The product must state that consent is a recorded attestation, not verified proo
 ## What works, what is experimental, and what is not built
 
 - **Works:** local pinned-model rewriting; separate sample and source inputs; prompt intensity; copy/save; sample scope attestation; bounded versioned local IPC; content-free run traces; same-model review plus deterministic literal checks; honest FLAGGED/UNVERIFIED output.
-- **Experimental:** voice transfer quality; same-model meaning review; short-blog and small long-form research results; the synthetic meaning mutation probe. The probe currently detects 8/12 mutation classes and flags 2/7 faithful examples, so its proposed gate fails.
+- **Experimental:** voice transfer quality; same-model meaning review; short-blog and small long-form research results; the synthetic meaning mutation probe. Its current 12/12 mutation and 0/7 false-flag results meet the numeric targets on this tiny synthetic set only; the calibrated red-team gate remains **NOT CALIBRATED**.
 - **Not built:** independent calibrated verifier, proposition ledger, sentence alignment, critical-error repair, Dossier extraction, retrieval, multi-candidate reranking, measured Minimal-Edit, long-document global coherence/resume, edit learning, encrypted storage, and a clean-Mac installer/updater.
 
 See [Architecture](ARCHITECTURE.md), [Security](SECURITY.md), [Privacy](PRIVACY.md), [How Voicebench judges meaning and voice](docs/MEANING_AND_VOICE.md), [Evaluation report](docs/EVALUATION_REPORT.md), and [Roadmap](ROADMAP.md).

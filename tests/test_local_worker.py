@@ -189,7 +189,7 @@ class LocalWorkerTests(unittest.TestCase):
             self.assertEqual(response["verification_report"]["candidate_id"], "run-test:candidate-1")
             self.assertEqual(
                 response["verification_report"]["verifier_version"],
-                "meaning_check_v1+literal_guard_v1",
+                "meaning_check_v1+deterministic_meaning_guard_v2",
             )
             self.assertFalse(response["verification_report"]["independent"])
             self.assertFalse(response["verification_report"]["red_team_gate_passed"])
