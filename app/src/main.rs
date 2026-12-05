@@ -1,4 +1,12 @@
 use eframe::egui;
+use generated_contracts::rewrite_request::{
+    RewriteRequest, RewriteRequestIntensity, RewriteRequestScope,
+};
+use generated_contracts::rewrite_result::{RewriteResult, RewriteResultOutputStatus};
+use generated_contracts::verification_report::{
+    VerificationReport, VerificationReportCheckStatus, VerificationReportIssueSeverity,
+    VerificationReportStatus,
+};
 use serde_json::{Value, json};
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
@@ -6,7 +14,11 @@ use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread;
 
+mod generated_contracts;
 mod tokens;
+use generated_contracts::{
+    API_VERSION, MAX_PROFILE_CHARS, MAX_PROFILE_SAMPLE_CHARS, MAX_SOURCE_CHARS, SCHEMA_VERSION,
+};
 
 const APP_TITLE: &str = "Voicebench";
 const SAMPLE_SEPARATOR: &str = "--- SAMPLE ---";
@@ -41,6 +53,33 @@ struct WorkerClient {
     event_rx: Receiver<Value>,
 }
 
+fn report_can_be_verified(report: &VerificationReport) -> bool {
+    let has_independent_meaning_check = report.checks.iter().any(|check| {
+        check.check_id == "independent_meaning_verifier"
+            && check.status == VerificationReportCheckStatus::Passed
+    });
+    let has_passing_red_team_suite = report.checks.iter().any(|check| {
+        check.check_id == "red_team_suite" && check.status == VerificationReportCheckStatus::Passed
+    });
+    report.independent
+        && report.red_team_gate_passed
+        && has_independent_meaning_check
+        && has_passing_red_team_suite
+        && !report.checks.is_empty()
+        && report
+            .checks
+            .iter()
+            .all(|check| check.status == VerificationReportCheckStatus::Passed)
+        && !report
+            .issues
+            .iter()
+            .any(|issue| issue.severity == VerificationReportIssueSeverity::Critical)
+}
+
+fn report_matches_run(report: &VerificationReport, run_id: Option<&str>) -> bool {
+    run_id.is_some_and(|id| report.run_id == id) && !report.candidate_id.trim().is_empty()
+}
+
 impl WorkerClient {
     fn spawn(root: &Path) -> Result<Self, String> {
         let python = root.join(".venv/bin/python");
@@ -58,7 +97,7 @@ impl WorkerClient {
             .env("VOICEBENCH_ROOT", root)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
-            .stderr(Stdio::inherit())
+            .stderr(Stdio::null())
             .spawn()
             .map_err(|error| format!("Could not start local model worker: {error}"))?;
 
@@ -84,7 +123,7 @@ impl WorkerClient {
         })
     }
 
-    fn send(&self, value: Value) -> Result<(), String> {
+    fn send(&self, value: &RewriteRequest) -> Result<(), String> {
         let line = serde_json::to_string(&value).map_err(|error| error.to_string())?;
         self.request_tx
             .send(line)
@@ -94,8 +133,11 @@ impl WorkerClient {
 
 fn worker_writer(mut stdin: ChildStdin, request_rx: Receiver<String>, event_tx: Sender<Value>) {
     while let Ok(line) = request_rx.recv() {
-        if let Err(error) = writeln!(stdin, "{line}").and_then(|_| stdin.flush()) {
-            let _ = event_tx.send(json!({"type": "worker_error", "message": error.to_string()}));
+        if writeln!(stdin, "{line}")
+            .and_then(|_| stdin.flush())
+            .is_err()
+        {
+            let _ = event_tx.send(json!({"type": "worker_error", "code": "IPC_WRITE_FAILED", "message": "The local worker connection closed. Retry the rewrite."}));
             break;
         }
     }
@@ -110,16 +152,17 @@ fn worker_reader(stdout: impl std::io::Read, event_tx: Sender<Value>) {
                         break;
                     }
                 }
-                Err(error) => {
+                Err(_) => {
                     let _ = event_tx.send(json!({
                         "type": "worker_error",
-                        "message": format!("Invalid worker response: {error}")
+                        "code": "IPC_INVALID_RESPONSE",
+                        "message": "The local worker returned an unreadable response. Restart Voicebench and retry."
                     }));
                 }
             },
             Err(error) => {
-                let _ =
-                    event_tx.send(json!({"type": "worker_error", "message": error.to_string()}));
+                let _ = error;
+                let _ = event_tx.send(json!({"type": "worker_error", "code": "IPC_READ_FAILED", "message": "The local worker connection ended unexpectedly. Restart Voicebench and retry."}));
                 break;
             }
         }
@@ -135,14 +178,6 @@ enum VoiceScope {
 }
 
 impl VoiceScope {
-    fn label(self) -> &'static str {
-        match self {
-            Self::Own => "My own writing",
-            Self::Consented => "Explicitly consented writing",
-            Self::Fictional => "Fictional voice",
-        }
-    }
-
     fn attestation(self) -> &'static str {
         match self {
             Self::Own => "I confirm these writing samples are mine.",
@@ -162,6 +197,14 @@ impl VoiceScope {
             Self::Fictional => "Fictional voice",
         }
     }
+
+    fn worker_value(self) -> RewriteRequestScope {
+        match self {
+            Self::Own => RewriteRequestScope::MyOwnWriting,
+            Self::Consented => RewriteRequestScope::ExplicitlyConsentedWriting,
+            Self::Fictional => RewriteRequestScope::FictionalVoice,
+        }
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -179,28 +222,18 @@ impl Intensity {
             Self::Full => "Full",
         }
     }
-}
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum SampleContext {
-    Essay,
-    Email,
-    Conversation,
-}
-
-impl SampleContext {
-    fn label(self) -> &'static str {
+    fn worker_value(self) -> RewriteRequestIntensity {
         match self {
-            Self::Essay => "Essay",
-            Self::Email => "Email",
-            Self::Conversation => "Conversation",
+            Self::Light => RewriteRequestIntensity::Light,
+            Self::Standard => RewriteRequestIntensity::Standard,
+            Self::Full => RewriteRequestIntensity::Full,
         }
     }
 }
 
 struct WritingSample {
     text: String,
-    context: SampleContext,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -208,25 +241,6 @@ enum ResultView {
     Rewrite,
     Changes,
     Original,
-}
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum EditReason {
-    Style,
-    Meaning,
-    Fact,
-    Unsure,
-}
-
-impl EditReason {
-    fn label(self) -> &'static str {
-        match self {
-            Self::Style => "Style",
-            Self::Meaning => "Meaning",
-            Self::Fact => "Fact fix",
-            Self::Unsure => "Not sure",
-        }
-    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -243,7 +257,6 @@ struct VoicebenchApp {
     model_ready: bool,
     samples: Vec<WritingSample>,
     new_sample_text: String,
-    new_sample_context: SampleContext,
     add_sample_open: bool,
     attestation_open: bool,
     attestation_recorded: bool,
@@ -256,11 +269,9 @@ struct VoicebenchApp {
     meaning_check: Option<Value>,
     meaning_check_stale: bool,
     result_view: ResultView,
-    edit_reason: Option<EditReason>,
     scope: VoiceScope,
     attested: bool,
     intensity: Intensity,
-    minimal_edit: bool,
     busy: bool,
     next_request_id: u64,
     pending_request_id: Option<u64>,
@@ -294,7 +305,6 @@ impl VoicebenchApp {
             model_ready: false,
             samples: Vec::new(),
             new_sample_text: String::new(),
-            new_sample_context: SampleContext::Essay,
             add_sample_open: false,
             attestation_open: true,
             attestation_recorded: false,
@@ -307,11 +317,9 @@ impl VoicebenchApp {
             meaning_check: None,
             meaning_check_stale: false,
             result_view: ResultView::Rewrite,
-            edit_reason: None,
             scope: VoiceScope::Own,
             attested: false,
             intensity: Intensity::Standard,
-            minimal_edit: true,
             busy: false,
             next_request_id: 1,
             pending_request_id: None,
@@ -339,7 +347,13 @@ impl VoicebenchApp {
             && !self.busy
             && self.attested
             && (3..=10).contains(&self.sample_count())
+            && self.profile_payload().chars().count() <= MAX_PROFILE_CHARS
+            && self
+                .samples
+                .iter()
+                .all(|sample| sample.text.chars().count() <= MAX_PROFILE_SAMPLE_CHARS)
             && !self.source_text.trim().is_empty()
+            && self.source_text.chars().count() <= MAX_SOURCE_CHARS
     }
 
     fn start_rewrite(&mut self) {
@@ -349,17 +363,19 @@ impl VoicebenchApp {
         let request_id = self.next_request_id;
         self.next_request_id += 1;
         self.rewrite_source_text.clone_from(&self.source_text);
-        let request = json!({
-            "type": "rewrite",
-            "request_id": request_id,
-            "profile_text": self.profile_payload(),
-            "source_text": self.source_text,
-            "scope": self.scope.label(),
-            "attested": self.attested,
-            "intensity": self.intensity.label(),
-            "minimal_edit": self.minimal_edit,
-        });
-        match self.worker.as_ref().map(|worker| worker.send(request)) {
+        let request = RewriteRequest {
+            schema_version: SCHEMA_VERSION.to_owned(),
+            api_version: API_VERSION.to_owned(),
+            r#type: "rewrite".to_owned(),
+            request_id: request_id as i64,
+            profile_text: self.profile_payload(),
+            source_text: self.source_text.clone(),
+            scope: self.scope.worker_value(),
+            attested: self.attested,
+            intensity: self.intensity.worker_value(),
+            minimal_edit: false,
+        };
+        match self.worker.as_ref().map(|worker| worker.send(&request)) {
             Some(Ok(())) => {
                 self.busy = true;
                 self.pending_request_id = Some(request_id);
@@ -389,8 +405,16 @@ impl VoicebenchApp {
                 .unwrap_or_default();
             match kind {
                 "ready" => {
-                    self.model_ready = true;
-                    self.status = "Local model ready".to_owned();
+                    if event.get("api_version").and_then(Value::as_str) == Some(API_VERSION) {
+                        self.model_ready = true;
+                        self.status = "Local model ready".to_owned();
+                    } else {
+                        self.model_ready = false;
+                        self.worker_error = Some(
+                            "The local worker uses an unsupported protocol version. Update Voicebench and its runtime together.".to_owned(),
+                        );
+                        self.status = "Local protocol mismatch".to_owned();
+                    }
                 }
                 "progress" => {
                     let request_id = event.get("request_id").and_then(Value::as_u64);
@@ -419,54 +443,131 @@ impl VoicebenchApp {
                     }
                     self.busy = false;
                     self.pending_request_id = None;
-                    if event.get("ok").and_then(Value::as_bool).unwrap_or(false) {
-                        self.output_text = event
-                            .get("output")
-                            .and_then(Value::as_str)
-                            .unwrap_or_default()
-                            .to_owned();
+                    let response = match serde_json::from_value::<RewriteResult>(event.clone()) {
+                        Ok(response)
+                            if response.schema_version == SCHEMA_VERSION
+                                && response.api_version == API_VERSION =>
+                        {
+                            response
+                        }
+                        _ => {
+                            self.rewrite_error = Some(
+                                "The local worker returned an unsupported or invalid response. The rewrite was discarded.".to_owned(),
+                            );
+                            self.status = "Invalid local response".to_owned();
+                            continue;
+                        }
+                    };
+                    if response.ok {
+                        let mut output_status = response
+                            .output_status
+                            .clone()
+                            .unwrap_or(RewriteResultOutputStatus::Unverified);
+                        let mut verification_report = response.verification_report.clone();
+                        let report_status_matches = response
+                            .verification_report
+                            .as_ref()
+                            .filter(|report| report_matches_run(report, response.run_id.as_deref()))
+                            .map(|report| match (&output_status, &report.status) {
+                                (
+                                    RewriteResultOutputStatus::Verified,
+                                    VerificationReportStatus::Verified,
+                                )
+                                | (
+                                    RewriteResultOutputStatus::Flagged,
+                                    VerificationReportStatus::Flagged,
+                                )
+                                | (
+                                    RewriteResultOutputStatus::Unverified,
+                                    VerificationReportStatus::Unverified,
+                                ) => true,
+                                _ => false,
+                            })
+                            .unwrap_or(false);
+                        let Some(output) = response
+                            .output
+                            .clone()
+                            .filter(|text| !text.trim().is_empty())
+                        else {
+                            self.rewrite_error =
+                                Some("The local model returned no rewrite text.".to_owned());
+                            self.status = "Empty local response".to_owned();
+                            continue;
+                        };
+                        if !report_status_matches {
+                            self.rewrite_error = Some(
+                                "The verification report was missing or inconsistent. The rewrite was discarded.".to_owned(),
+                            );
+                            self.status = "Invalid verification report".to_owned();
+                            continue;
+                        }
+                        if output_status == RewriteResultOutputStatus::Verified
+                            && !verification_report
+                                .as_ref()
+                                .is_some_and(report_can_be_verified)
+                        {
+                            if let Some(report) = verification_report.as_mut() {
+                                let has_findings = !report.issues.is_empty()
+                                    || report.checks.iter().any(|check| {
+                                        check.status == VerificationReportCheckStatus::Flagged
+                                    });
+                                output_status = if has_findings {
+                                    RewriteResultOutputStatus::Flagged
+                                } else {
+                                    RewriteResultOutputStatus::Unverified
+                                };
+                                report.status = if has_findings {
+                                    VerificationReportStatus::Flagged
+                                } else {
+                                    VerificationReportStatus::Unverified
+                                };
+                                report.summary = if has_findings {
+                                    "A check reported a possible issue, so the output is FLAGGED for review.".to_owned()
+                                } else {
+                                    "The worker did not provide the independent verifier and passing red-team evidence required for VERIFIED. Review this output manually.".to_owned()
+                                };
+                            }
+                        } else if output_status == RewriteResultOutputStatus::Unverified {
+                            if let Some(report) = verification_report.as_mut() {
+                                if !report.issues.is_empty()
+                                    || report.checks.iter().any(|check| {
+                                        check.status == VerificationReportCheckStatus::Flagged
+                                    })
+                                {
+                                    output_status = RewriteResultOutputStatus::Flagged;
+                                    report.status = VerificationReportStatus::Flagged;
+                                    report.summary = "A check reported a possible issue, so the output is FLAGGED for review.".to_owned();
+                                }
+                            }
+                        }
+                        self.output_text = output;
                         self.edited_output_text = self.output_text.clone();
-                        self.edit_reason = None;
-                        self.meaning_check = event.get("meaning_check").cloned();
+                        self.meaning_check = verification_report
+                            .as_ref()
+                            .and_then(|report| serde_json::to_value(report).ok());
                         self.meaning_check_stale = false;
                         self.attestation_recorded = true;
-                        let chunks = event
-                            .get("chunk_count")
-                            .and_then(Value::as_u64)
-                            .unwrap_or(1);
-                        let seconds = event
-                            .get("latency_seconds")
-                            .and_then(Value::as_f64)
-                            .unwrap_or(0.0);
-                        let cap_hits = event
-                            .get("cap_hit_count")
-                            .and_then(Value::as_u64)
-                            .unwrap_or(0);
-                        let meaning_status = self
-                            .meaning_check
-                            .as_ref()
-                            .and_then(|check| check.get("status"))
-                            .and_then(Value::as_str)
-                            .unwrap_or("unavailable");
+                        let chunks = response.chunk_count.unwrap_or(1);
+                        let seconds = response.latency_seconds.unwrap_or(0.0);
+                        let cap_hits = response.cap_hit_count.unwrap_or(0);
+                        let assurance = match output_status {
+                            RewriteResultOutputStatus::Verified => "VERIFIED",
+                            RewriteResultOutputStatus::Flagged => "FLAGGED · review required",
+                            RewriteResultOutputStatus::Unverified => "UNVERIFIED · review manually",
+                        };
                         self.status = if cap_hits > 0 {
                             format!(
-                                "Draft ready in {seconds:.1}s · {chunks} sections · output cap reached in {cap_hits} section(s)"
+                                "Draft ready in {seconds:.1}s · {chunks} sections · output cap reached in {cap_hits} section(s) · {assurance}"
                             )
-                        } else if meaning_status != "passed" {
-                            format!("Draft ready in {seconds:.1}s · meaning check needs review")
                         } else {
                             format!(
-                                "Draft ready in {seconds:.1}s · {chunks} section(s) · meaning check complete"
+                                "Draft ready in {seconds:.1}s · {chunks} section(s) · {assurance}"
                             )
                         };
                     } else {
-                        self.rewrite_error = Some(
-                            event
-                                .get("error")
-                                .and_then(Value::as_str)
-                                .unwrap_or("Rewrite failed. Check the local runtime.")
-                                .to_owned(),
-                        );
+                        self.rewrite_error = Some(response.error_message.unwrap_or_else(|| {
+                            "Rewrite failed. Check the local runtime.".to_owned()
+                        }));
                         self.status = "Rewrite could not finish".to_owned();
                     }
                 }
@@ -476,13 +577,18 @@ impl VoicebenchApp {
                         .and_then(Value::as_str)
                         .map(str::to_owned);
                     self.model_ready = false;
+                    self.busy = false;
+                    self.pending_request_id = None;
                     self.status = "Local worker error".to_owned();
                 }
                 "worker_stopped" => {
-                    if self.model_ready {
-                        self.model_ready = false;
-                        self.status = "Local model worker stopped".to_owned();
+                    self.model_ready = false;
+                    if self.busy {
+                        self.rewrite_error = Some("The local worker stopped before the rewrite finished. No verification result was produced.".to_owned());
                     }
+                    self.busy = false;
+                    self.pending_request_id = None;
+                    self.status = "Local model worker stopped".to_owned();
                 }
                 _ => {}
             }
@@ -614,10 +720,29 @@ impl VoicebenchApp {
             }
             match std::fs::read_to_string(&path) {
                 Ok(text) if !text.trim().is_empty() => {
-                    self.samples.push(WritingSample {
-                        text,
-                        context: SampleContext::Essay,
-                    });
+                    if text.chars().count() > MAX_PROFILE_SAMPLE_CHARS {
+                        self.drop_message = Some(format!(
+                            "That sample exceeds the {} character limit",
+                            MAX_PROFILE_SAMPLE_CHARS
+                        ));
+                        continue;
+                    }
+                    let separator_chars = if self.samples.is_empty() {
+                        0
+                    } else {
+                        SAMPLE_SEPARATOR.chars().count() + 2
+                    };
+                    if self.profile_payload().chars().count()
+                        + text.chars().count()
+                        + separator_chars
+                        > MAX_PROFILE_CHARS
+                    {
+                        self.drop_message = Some(format!(
+                            "Combined samples exceed the {MAX_PROFILE_CHARS} character limit"
+                        ));
+                        continue;
+                    }
+                    self.samples.push(WritingSample { text });
                     self.example_loaded = false;
                     self.drop_message = Some("Sample added".to_owned());
                 }
@@ -686,15 +811,12 @@ impl VoicebenchApp {
         self.samples = vec![
             WritingSample {
                 text: "A useful idea rarely arrives all at once. It usually begins as a small observation, then becomes clearer when we give it room to breathe. I prefer to follow that thread before deciding where it leads.".to_owned(),
-                context: SampleContext::Essay,
             },
             WritingSample {
                 text: "I tried a different routine this week, mostly to see what would happen. The change was modest, but I noticed that the quieter start made it easier to focus on the work in front of me.".to_owned(),
-                context: SampleContext::Conversation,
             },
             WritingSample {
                 text: "The plan is simple: make one change, pay attention, and keep what helps. There is no need to turn a small improvement into a grand theory. A clear note is often enough.".to_owned(),
-                context: SampleContext::Email,
             },
         ];
         self.source_text = "A new project often feels difficult at the beginning. Breaking it into smaller steps can make the work easier to understand and complete.".to_owned();
@@ -728,8 +850,17 @@ impl VoicebenchApp {
             Some("Confirm the voice scope first")
         } else if !(3..=10).contains(&self.samples.len()) {
             Some("Add at least 3 writing samples")
+        } else if self
+            .samples
+            .iter()
+            .any(|sample| sample.text.chars().count() > MAX_PROFILE_SAMPLE_CHARS)
+            || self.profile_payload().chars().count() > MAX_PROFILE_CHARS
+        {
+            Some("Shorten samples to fit the local profile size limit")
         } else if self.source_text.trim().is_empty() {
             Some("Add a draft to rewrite")
+        } else if self.source_text.chars().count() > MAX_SOURCE_CHARS {
+            Some("Shorten the draft to fit the local preview size limit")
         } else if !self.model_ready {
             Some("Wait for the local model to finish loading")
         } else if self.busy {
@@ -1256,18 +1387,6 @@ impl VoicebenchApp {
             );
             ui.add_space(tokens::SPACE_2);
             ui.horizontal(|ui| {
-                egui::ComboBox::from_id_salt(("sample-context", index))
-                    .selected_text(sample.context.label())
-                    .width(112.0)
-                    .show_ui(ui, |ui| {
-                        ui.selectable_value(&mut sample.context, SampleContext::Essay, "Essay");
-                        ui.selectable_value(&mut sample.context, SampleContext::Email, "Email");
-                        ui.selectable_value(
-                            &mut sample.context,
-                            SampleContext::Conversation,
-                            "Conversation",
-                        );
-                    });
                 ui.label(
                     egui::RichText::new(format!("{} words", word_count(&sample.text)))
                         .size(12.0)
@@ -1368,6 +1487,16 @@ impl VoicebenchApp {
                     .desired_rows(16)
                     .hint_text("Paste your article or rough draft here…")
                     .frame(egui::Frame::NONE),
+            );
+            let source_chars = self.source_text.chars().count();
+            ui.label(
+                egui::RichText::new(format!("{source_chars} / {MAX_SOURCE_CHARS} characters"))
+                    .size(12.0)
+                    .color(if source_chars > MAX_SOURCE_CHARS {
+                        p.warning
+                    } else {
+                        p.ink_secondary
+                    }),
             );
         });
         ui.add_space(tokens::SPACE_3);
@@ -1475,7 +1604,6 @@ impl VoicebenchApp {
                                 .frame(egui::Frame::NONE),
                         );
                         if before != self.edited_output_text {
-                            self.edit_reason = None;
                             self.copy_message.clear();
                             self.meaning_check_stale = true;
                         }
@@ -1537,35 +1665,6 @@ impl VoicebenchApp {
                             });
                     }
                 }
-                if self.edited_output_text != self.output_text {
-                    ui.add_space(tokens::SPACE_3);
-                    ui.separator();
-                    ui.add_space(tokens::SPACE_2);
-                    ui.horizontal_wrapped(|ui| {
-                        ui.label(
-                            egui::RichText::new("What did your edit address?")
-                                .size(13.0)
-                                .color(p.ink),
-                        );
-                        for reason in [
-                            EditReason::Style,
-                            EditReason::Meaning,
-                            EditReason::Fact,
-                            EditReason::Unsure,
-                        ] {
-                            ui.selectable_value(
-                                &mut self.edit_reason,
-                                Some(reason),
-                                reason.label(),
-                            );
-                        }
-                    });
-                    ui.label(
-                        egui::RichText::new("This choice stays in the current session.")
-                            .size(12.0)
-                            .color(p.ink_secondary),
-                    );
-                }
             });
             ui.add_space(tokens::SPACE_3);
             self.draw_warning(
@@ -1580,7 +1679,11 @@ impl VoicebenchApp {
         glass_card(p, 20, 14).show(ui, |ui| {
             ui.horizontal_wrapped(|ui| {
                 ui.vertical(|ui| {
-                    ui.label(egui::RichText::new("Intensity").size(12.0).color(p.ink_secondary));
+                    ui.label(
+                        egui::RichText::new("Intensity")
+                            .size(12.0)
+                            .color(p.ink_secondary),
+                    );
                     ui.horizontal(|ui| {
                         for intensity in [Intensity::Light, Intensity::Standard, Intensity::Full] {
                             ui.selectable_value(&mut self.intensity, intensity, intensity.label());
@@ -1588,11 +1691,6 @@ impl VoicebenchApp {
                     });
                 });
                 ui.add_space(tokens::SPACE_4);
-                ui.vertical(|ui| {
-                    ui.label(egui::RichText::new("Editing preference").size(12.0).color(p.ink_secondary));
-                    ui.checkbox(&mut self.minimal_edit, "Keep edits minimal")
-                        .on_hover_text("Prompt guidance only. This build does not check edits sentence by sentence.");
-                });
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     let label = if self.busy {
                         "Writing…"
@@ -1617,10 +1715,21 @@ impl VoicebenchApp {
                 ui.add_space(tokens::SPACE_2);
                 ui.horizontal(|ui| {
                     ui.spinner();
-                    ui.label(egui::RichText::new(&self.status).size(12.0).color(p.ink_secondary));
+                    ui.label(
+                        egui::RichText::new(&self.status)
+                            .size(12.0)
+                            .color(p.ink_secondary),
+                    );
                 });
                 if let Some((current, total)) = self.progress {
-                    ui.add(egui::ProgressBar::new(if total == 0 { 0.0 } else { current as f32 / total as f32 }).text(format!("Section {current} of {total}")));
+                    ui.add(
+                        egui::ProgressBar::new(if total == 0 {
+                            0.0
+                        } else {
+                            current as f32 / total as f32
+                        })
+                        .text(format!("Section {current} of {total}")),
+                    );
                 }
             }
         });
@@ -1648,9 +1757,9 @@ impl VoicebenchApp {
             ("Text edited after check", p.warning, p.warning_bg)
         } else {
             match status {
-                "passed" => ("No likely changes flagged", p.success, p.paper_subtle),
-                "review" => ("Review recommended", p.warning, p.warning_bg),
-                _ => ("Check unavailable", p.warning, p.warning_bg),
+                "VERIFIED" => ("VERIFIED", p.success, p.paper_subtle),
+                "FLAGGED" => ("FLAGGED · review required", p.error, p.error_bg),
+                _ => ("UNVERIFIED · review manually", p.warning, p.warning_bg),
             }
         };
         egui::Frame::new()
@@ -1662,7 +1771,7 @@ impl VoicebenchApp {
                 ui.horizontal(|ui| {
                     ui.label(egui::RichText::new(label).size(13.0).strong().color(color));
                     ui.label(
-                        egui::RichText::new("Meaning check · same local model")
+                        egui::RichText::new("Meaning review · local checks")
                             .size(12.0)
                             .color(p.ink_secondary),
                     );
@@ -1722,7 +1831,7 @@ impl VoicebenchApp {
                     }
                     ui.label(
                         egui::RichText::new(
-                            "A model self-check can miss errors; review names, numbers, and caveats.",
+                            "The second-pass model review is not independent. A clean self-check does not verify meaning; review every fact, name, number, and qualification.",
                         )
                         .size(11.0)
                         .color(p.ink_secondary),
@@ -1887,25 +1996,14 @@ impl VoicebenchApp {
                             .size(13.0)
                             .color(p.ink_secondary),
                     );
+                    ui.label(
+                        egui::RichText::new(format!(
+                            "Up to {MAX_PROFILE_SAMPLE_CHARS} characters per sample · {MAX_PROFILE_CHARS} across the profile"
+                        ))
+                        .size(12.0)
+                        .color(p.ink_secondary),
+                    );
                     ui.add_space(tokens::SPACE_3);
-                    ui.horizontal_wrapped(|ui| {
-                        ui.selectable_value(
-                            &mut self.new_sample_context,
-                            SampleContext::Essay,
-                            "Essay",
-                        );
-                        ui.selectable_value(
-                            &mut self.new_sample_context,
-                            SampleContext::Email,
-                            "Email",
-                        );
-                        ui.selectable_value(
-                            &mut self.new_sample_context,
-                            SampleContext::Conversation,
-                            "Conversation",
-                        );
-                    });
-                    ui.add_space(tokens::SPACE_2);
                     let editor_height =
                         (ui.ctx().content_rect().height() - 360.0).clamp(140.0, 250.0);
                     let editor_width = ui.available_width();
@@ -1936,8 +2034,30 @@ impl VoicebenchApp {
                             if ui.add(subtle_button("Cancel", p)).clicked() {
                                 self.add_sample_open = false;
                             }
-                            let can_add =
-                                !self.new_sample_text.trim().is_empty() && self.samples.len() < 10;
+                            let sample_chars = self.new_sample_text.chars().count();
+                            let added_separator = if self.samples.is_empty() {
+                                0
+                            } else {
+                                SAMPLE_SEPARATOR.chars().count() + 2
+                            };
+                            let combined_chars = self.profile_payload().chars().count()
+                                + sample_chars
+                                + added_separator;
+                            let can_add = !self.new_sample_text.trim().is_empty()
+                                && self.samples.len() < 10
+                                && sample_chars <= MAX_PROFILE_SAMPLE_CHARS
+                                && combined_chars <= MAX_PROFILE_CHARS;
+                            if sample_chars > MAX_PROFILE_SAMPLE_CHARS {
+                                ui.colored_label(
+                                    p.warning,
+                                    format!("This sample exceeds the {MAX_PROFILE_SAMPLE_CHARS} character limit."),
+                                );
+                            } else if combined_chars > MAX_PROFILE_CHARS {
+                                ui.colored_label(
+                                    p.warning,
+                                    format!("Combined samples exceed the {MAX_PROFILE_CHARS} character limit."),
+                                );
+                            }
                             if ui
                                 .add_enabled(
                                     can_add,
@@ -1947,7 +2067,6 @@ impl VoicebenchApp {
                             {
                                 self.samples.push(WritingSample {
                                     text: std::mem::take(&mut self.new_sample_text),
-                                    context: self.new_sample_context,
                                 });
                                 self.example_loaded = false;
                                 self.drop_message = None;
@@ -2593,10 +2712,15 @@ fn install_fonts(ctx: &egui::Context) {
 
 #[cfg(test)]
 mod tests {
+    use super::generated_contracts::verification_report::{
+        VerificationReport, VerificationReportCheck, VerificationReportCheckStatus,
+        VerificationReportIssue, VerificationReportIssueSeverity, VerificationReportStatus,
+    };
     use super::{
-        EditReason, Intensity, ResultView, SampleContext, StudioSection, VoiceScope, VoicebenchApp,
-        WritingSample, exact_sentence_matches, join_profile_samples, sentence_parts,
-        sentence_word_counts, split_sample_blocks,
+        Intensity, MAX_PROFILE_SAMPLE_CHARS, MAX_SOURCE_CHARS, ResultView, StudioSection,
+        VoiceScope, VoicebenchApp, WritingSample, exact_sentence_matches, join_profile_samples,
+        report_can_be_verified, report_matches_run, sentence_parts, sentence_word_counts,
+        split_sample_blocks,
     };
 
     #[test]
@@ -2637,14 +2761,129 @@ mod tests {
     }
 
     #[test]
+    fn independent_red_team_gate_is_required_for_verified_state() {
+        let mut report = VerificationReport {
+            schema_version: "1.0.0".to_owned(),
+            run_id: "run-1".to_owned(),
+            candidate_id: "candidate-1".to_owned(),
+            status: VerificationReportStatus::Verified,
+            summary: String::new(),
+            verifier: "test".to_owned(),
+            verifier_version: "test-v1".to_owned(),
+            independent: false,
+            red_team_gate_passed: false,
+            section_count: 1,
+            checks: vec![
+                VerificationReportCheck {
+                    check_id: "independent_meaning_verifier".to_owned(),
+                    status: VerificationReportCheckStatus::Passed,
+                    version: "1".to_owned(),
+                    details: None,
+                },
+                VerificationReportCheck {
+                    check_id: "red_team_suite".to_owned(),
+                    status: VerificationReportCheckStatus::Passed,
+                    version: "1".to_owned(),
+                    details: None,
+                },
+            ],
+            issues: vec![],
+        };
+        assert!(!report_can_be_verified(&report));
+        report.independent = true;
+        report.red_team_gate_passed = true;
+        assert!(report_matches_run(&report, Some("run-1")));
+        assert!(!report_matches_run(&report, Some("other-run")));
+        assert!(!report_matches_run(&report, None));
+        let red_team_check = report.checks.pop().expect("red-team check is present");
+        assert!(!report_can_be_verified(&report));
+        report.checks.push(red_team_check);
+        assert!(report_can_be_verified(&report));
+        report.issues.push(VerificationReportIssue {
+            severity: VerificationReportIssueSeverity::Critical,
+            category: "number".to_owned(),
+            source_evidence: None,
+            rewrite_evidence: None,
+            explanation: "Mismatch".to_owned(),
+            section: None,
+            source_sentence: None,
+            rewrite_sentence: None,
+        });
+        assert!(!report_can_be_verified(&report));
+    }
+
+    #[test]
+    fn oversized_profile_and_draft_inputs_are_blocked_before_worker_send() {
+        let mut app = test_app();
+        app.samples[0].text = "x".repeat(MAX_PROFILE_SAMPLE_CHARS + 1);
+        assert_eq!(
+            app.readiness_reason(),
+            Some("Shorten samples to fit the local profile size limit")
+        );
+        app.samples[0].text = "A normal writing sample.".to_owned();
+        app.source_text = "x".repeat(MAX_SOURCE_CHARS + 1);
+        assert_eq!(
+            app.readiness_reason(),
+            Some("Shorten the draft to fit the local preview size limit")
+        );
+    }
+
+    #[test]
+    fn rewrite_result_contract_rejects_unknown_fields() {
+        let valid = serde_json::json!({
+            "schema_version": "1.0.0",
+            "api_version": "1.0.0",
+            "type": "response",
+            "request_id": 1,
+            "ok": true,
+            "run_id": "run-1",
+            "output": "Draft",
+            "output_status": "UNVERIFIED",
+            "verification_report": {
+                "schema_version": "1.0.0",
+                "run_id": "run-1",
+                "candidate_id": "run-1:candidate-1",
+                "status": "UNVERIFIED",
+                "summary": "Review manually.",
+                "verifier": "same model",
+                "verifier_version": "meaning-v1",
+                "independent": false,
+                "red_team_gate_passed": false,
+                "section_count": 1,
+                "checks": [{"check_id": "review", "status": "passed", "version": "v1"}],
+                "issues": [{
+                    "severity": "major",
+                    "category": "Number",
+                    "source_evidence": "9",
+                    "rewrite_evidence": "10",
+                    "explanation": "The value differs.",
+                    "section": 1
+                }]
+            }
+        });
+        let decoded = serde_json::from_value::<
+            super::generated_contracts::rewrite_result::RewriteResult,
+        >(valid.clone());
+        assert!(decoded.is_ok());
+        let mut invalid = valid;
+        invalid["unexpected"] = serde_json::json!(true);
+        assert!(
+            serde_json::from_value::<super::generated_contracts::rewrite_result::RewriteResult>(
+                invalid
+            )
+            .is_err()
+        );
+    }
+
+    #[test]
     fn studio_stages_render_at_compact_and_wide_sizes_in_both_themes() {
         let mut app = test_app();
         app.meaning_check = Some(serde_json::json!({
-            "status": "review",
+            "status": "FLAGGED",
             "summary": "The model flagged one possible meaning difference. Review the original before using this rewrite.",
             "issues": [{
                 "section": 1,
-                "severity": "possible",
+                "severity": "major",
                 "category": "Time",
                 "source_evidence": "before noon",
                 "rewrite_evidence": "at noon",
@@ -2730,21 +2969,17 @@ mod tests {
             samples: vec![
                 WritingSample {
                     text: "The room was quiet before noon. I left the window open.".to_owned(),
-                    context: SampleContext::Essay,
                 },
                 WritingSample {
                     text: "I tried a new routine this morning. It made the first task easier."
                         .to_owned(),
-                    context: SampleContext::Email,
                 },
                 WritingSample {
                     text: "We kept the plan simple, then changed it when the weather shifted."
                         .to_owned(),
-                    context: SampleContext::Conversation,
                 },
             ],
             new_sample_text: String::new(),
-            new_sample_context: SampleContext::Essay,
             add_sample_open: false,
             attestation_open: false,
             attestation_recorded: true,
@@ -2765,11 +3000,9 @@ mod tests {
             meaning_check: None,
             meaning_check_stale: false,
             result_view: ResultView::Rewrite,
-            edit_reason: Some(EditReason::Style),
             scope: VoiceScope::Fictional,
             attested: true,
             intensity: Intensity::Standard,
-            minimal_edit: true,
             busy: false,
             next_request_id: 1,
             pending_request_id: None,

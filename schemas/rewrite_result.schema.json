@@ -1,0 +1,80 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://voicebench.local/schemas/rewrite-result-v1.json",
+  "title": "RewriteResult",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "api_version", "type", "request_id", "ok"],
+  "properties": {
+    "schema_version": {"const": "1.0.0"},
+    "api_version": {"const": "1.0.0"},
+    "type": {"const": "response"},
+    "request_id": {"type": "integer", "minimum": 0},
+    "ok": {"type": "boolean"},
+    "run_id": {"type": ["string", "null"]},
+    "output": {"type": ["string", "null"]},
+    "output_status": {"enum": ["VERIFIED", "FLAGGED", "UNVERIFIED"]},
+    "verification_report": {"$ref": "verification_report.schema.json"},
+    "error_code": {"enum": ["INVALID_REQUEST", "UNSUPPORTED_API_VERSION", "LIMIT_EXCEEDED", "MODEL_UNAVAILABLE", "GENERATION_FAILED", "INTERNAL_ERROR"]},
+    "error_message": {"type": "string"},
+    "chunk_count": {"type": "integer", "minimum": 0},
+    "model_call_count": {"type": "integer", "minimum": 0},
+    "rewrite_call_count": {"type": "integer", "minimum": 0},
+    "verification_call_count": {"type": "integer", "minimum": 0},
+    "output_token_count": {"type": "integer", "minimum": 0},
+    "verification_output_token_count": {"type": "integer", "minimum": 0},
+    "prompt_token_total": {"type": "integer", "minimum": 0},
+    "cap_hit_count": {"type": "integer", "minimum": 0},
+    "latency_seconds": {"type": "number", "minimum": 0},
+    "model_repo": {"type": "string"},
+    "model_revision": {"type": "string"},
+    "temperature": {"type": "number"},
+    "top_p": {"type": "number"},
+    "seed": {"type": "integer", "minimum": 0},
+    "attestation_recorded": {"type": "boolean"}
+  },
+  "allOf": [
+    {
+      "if": {"properties": {"ok": {"const": true}}, "required": ["ok"]},
+      "then": {
+        "required": ["run_id", "output", "output_status", "verification_report", "chunk_count", "model_call_count", "rewrite_call_count", "verification_call_count", "output_token_count", "verification_output_token_count", "prompt_token_total", "cap_hit_count", "latency_seconds", "model_repo", "model_revision", "temperature", "top_p", "seed", "attestation_recorded"],
+        "properties": {
+          "run_id": {"type": "string"},
+          "output": {"type": "string", "minLength": 1},
+          "attestation_recorded": {"const": true}
+        }
+      },
+      "else": {"required": ["run_id", "error_code", "error_message"]}
+    },
+    {
+      "if": {"properties": {"output_status": {"const": "VERIFIED"}}, "required": ["output_status"]},
+      "then": {
+        "properties": {
+          "verification_report": {
+            "properties": {"status": {"const": "VERIFIED"}}
+          }
+        }
+      }
+    },
+    {
+      "if": {"properties": {"output_status": {"const": "FLAGGED"}}, "required": ["output_status"]},
+      "then": {
+        "properties": {
+          "verification_report": {
+            "properties": {"status": {"const": "FLAGGED"}}
+          }
+        }
+      }
+    },
+    {
+      "if": {"properties": {"output_status": {"const": "UNVERIFIED"}}, "required": ["output_status"]},
+      "then": {
+        "properties": {
+          "verification_report": {
+            "properties": {"status": {"const": "UNVERIFIED"}}
+          }
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://voicebench.local/schemas/rewrite-request-v1.json",
+  "title": "RewriteRequest",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "api_version", "type", "request_id", "scope", "attested", "intensity", "minimal_edit", "profile_text", "source_text"],
+  "properties": {
+    "schema_version": {"const": "1.0.0"},
+    "api_version": {"const": "1.0.0"},
+    "type": {"const": "rewrite"},
+    "request_id": {"type": "integer", "minimum": 1},
+    "scope": {"enum": ["My own writing", "Explicitly consented writing", "Fictional voice"]},
+    "attested": {"const": true},
+    "intensity": {"enum": ["Light", "Standard", "Full"]},
+    "minimal_edit": {"type": "boolean"},
+    "profile_text": {"type": "string", "maxLength": 100000, "x-maxSampleCharacters": 50000},
+    "source_text": {"type": "string", "maxLength": 100000}
+  }
+}

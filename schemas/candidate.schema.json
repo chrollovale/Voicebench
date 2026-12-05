@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://voicebench.local/schemas/candidate-v1.json",
+  "title": "Candidate",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "candidate_id", "run_id", "strategy", "intensity", "seed", "prompt_version", "model_revision", "output_text", "latency_seconds", "prompt_tokens", "output_tokens"],
+  "properties": {
+    "schema_version": {"const": "1.0.0"},
+    "candidate_id": {"type": "string"},
+    "run_id": {"type": "string"},
+    "strategy": {"enum": ["sentence_local", "role_conditioned", "paragraph_structure", "baseline"]},
+    "intensity": {"enum": ["Light", "Standard", "Full"]},
+    "seed": {"type": "integer", "minimum": 0},
+    "prompt_version": {"type": "string"},
+    "model_revision": {"type": "string"},
+    "output_text": {"type": "string"},
+    "latency_seconds": {"type": "number", "minimum": 0},
+    "prompt_tokens": {"type": "integer", "minimum": 0},
+    "output_tokens": {"type": "integer", "minimum": 0},
+    "retrieval_ids": {"type": "array", "items": {"type": "string"}},
+    "style_score": {"type": ["number", "null"]}
+  }
+}

@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://voicebench.local/schemas/edit-event-v1.json",
+  "title": "EditEvent",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "event_id", "run_id", "classification", "confirmed_by_user", "created_at"],
+  "properties": {
+    "schema_version": {"const": "1.0.0"},
+    "event_id": {"type": "string"},
+    "run_id": {"type": "string"},
+    "classification": {"enum": ["style", "meaning", "fact_fix", "constraint", "unsure"]},
+    "confirmed_by_user": {"type": "boolean"},
+    "created_at": {"type": "string", "format": "date-time"},
+    "profile_version_before": {"type": ["integer", "null"]},
+    "profile_version_after": {"type": ["integer", "null"]}
+  }
+}

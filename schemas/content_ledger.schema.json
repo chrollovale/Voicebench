@@ -1,0 +1,56 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://voicebench.local/schemas/content-ledger-v1.json",
+  "title": "ContentLedger",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "ledger_id", "source_sha256", "propositions", "protected_spans", "markdown_structure"],
+  "properties": {
+    "schema_version": {"const": "1.0.0"},
+    "ledger_id": {"type": "string", "minLength": 1},
+    "source_sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+    "propositions": {"type": "array", "items": {"$ref": "#/$defs/proposition"}},
+    "protected_spans": {"type": "array", "items": {"$ref": "#/$defs/protectedSpan"}},
+    "markdown_structure": {"type": "array", "items": {"type": "string"}}
+  },
+  "$defs": {
+    "proposition": {
+      "type": "object", "additionalProperties": false,
+      "required": ["proposition_id", "text", "polarity", "modality", "hedges", "quantifiers", "causal_links", "stance", "attribution", "sentence_index", "evidence"],
+      "properties": {
+        "proposition_id": {"type": "string"},
+        "text": {"type": "string"},
+        "polarity": {"enum": ["positive", "negative", "uncertain"]},
+        "modality": {"enum": ["asserted", "possible", "likely", "required", "permitted", "unknown"]},
+        "hedges": {"type": "array", "items": {"type": "string"}},
+        "quantifiers": {"type": "array", "items": {"type": "string"}},
+        "causal_links": {"type": "array", "items": {"type": "string"}},
+        "stance": {"type": "string"},
+        "attribution": {"type": "string"},
+        "sentence_index": {"type": "integer", "minimum": 0},
+        "evidence": {"$ref": "#/$defs/span"}
+      }
+    },
+    "protectedSpan": {
+      "type": "object", "additionalProperties": false,
+      "required": ["kind", "text", "normalized_value", "char_start", "char_end", "must_preserve"],
+      "properties": {
+        "kind": {"enum": ["entity", "number", "date", "unit", "quote", "url", "code", "markdown"]},
+        "text": {"type": "string"},
+        "normalized_value": {"type": ["string", "null"]},
+        "char_start": {"type": "integer", "minimum": 0},
+        "char_end": {"type": "integer", "minimum": 1},
+        "must_preserve": {"type": "boolean"}
+      }
+    },
+    "span": {
+      "type": "object", "additionalProperties": false,
+      "required": ["char_start", "char_end", "quote_sha256"],
+      "properties": {
+        "char_start": {"type": "integer", "minimum": 0},
+        "char_end": {"type": "integer", "minimum": 1},
+        "quote_sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"}
+      }
+    }
+  }
+}

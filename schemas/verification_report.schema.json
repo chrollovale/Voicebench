@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://voicebench.local/schemas/verification_report.schema.json",
+  "title": "VerificationReport",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "run_id", "candidate_id", "status", "summary", "verifier", "verifier_version", "independent", "red_team_gate_passed", "checks", "section_count", "issues"],
+  "properties": {
+    "schema_version": {"const": "1.0.0"},
+    "run_id": {"type": "string"},
+    "candidate_id": {"type": "string"},
+    "status": {"enum": ["VERIFIED", "FLAGGED", "UNVERIFIED"]},
+    "summary": {"type": "string"},
+    "verifier": {"type": "string"},
+    "verifier_version": {"type": "string"},
+    "independent": {"type": "boolean"},
+    "red_team_gate_passed": {"type": "boolean"},
+    "section_count": {"type": "integer", "minimum": 0},
+    "checks": {"type": "array", "items": {"$ref": "#/$defs/check"}},
+    "issues": {"type": "array", "items": {"$ref": "#/$defs/issue"}}
+  },
+  "allOf": [
+    {
+      "if": {"properties": {"status": {"const": "VERIFIED"}}, "required": ["status"]},
+      "then": {
+        "properties": {
+          "independent": {"const": true},
+          "red_team_gate_passed": {"const": true},
+          "checks": {
+            "items": {"properties": {"status": {"const": "passed"}}},
+            "allOf": [
+              {"contains": {"properties": {"check_id": {"const": "independent_meaning_verifier"}, "status": {"const": "passed"}}, "required": ["check_id", "status"]}},
+              {"contains": {"properties": {"check_id": {"const": "red_team_suite"}, "status": {"const": "passed"}}, "required": ["check_id", "status"]}}
+            ]
+          },
+          "issues": {"not": {"contains": {"properties": {"severity": {"const": "critical"}}, "required": ["severity"]}}}
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "check": {"type": "object", "additionalProperties": false, "required": ["check_id", "status", "version"], "properties": {"check_id": {"type": "string"}, "status": {"enum": ["passed", "flagged", "unavailable"]}, "version": {"type": "string"}, "details": {"type": "string"}}},
+    "issue": {"type": "object", "additionalProperties": false, "required": ["severity", "category", "explanation"], "properties": {"severity": {"enum": ["critical", "major", "minor"]}, "category": {"type": "string"}, "source_evidence": {"type": "string"}, "rewrite_evidence": {"type": "string"}, "explanation": {"type": "string"}, "section": {"type": "integer", "minimum": 1}, "source_sentence": {"type": ["integer", "null"]}, "rewrite_sentence": {"type": ["integer", "null"]}}}
+  }
+}

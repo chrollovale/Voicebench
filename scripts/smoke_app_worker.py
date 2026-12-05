@@ -36,10 +36,12 @@ def main() -> int:
         try:
             assert process.stdout is not None
             ready = json.loads(process.stdout.readline())
-            if ready.get("type") != "ready" or not ready.get("local_only"):
+            if ready.get("type") != "ready" or not ready.get("local_only") or ready.get("api_version") != "1.0.0":
                 raise RuntimeError(f"Worker did not report local readiness: {ready}")
 
             request = {
+                "schema_version": "1.0.0",
+                "api_version": "1.0.0",
                 "type": "rewrite",
                 "request_id": 4001,
                 "scope": "Fictional voice",
@@ -67,20 +69,19 @@ def main() -> int:
                 if event.get("type") == "response":
                     response = event
             if not response.get("ok"):
-                raise RuntimeError(f"Local rewrite failed: {response.get('error')}")
+                raise RuntimeError(f"Local rewrite failed: {response.get('error_message')}")
             if not response.get("output", "").strip():
                 raise RuntimeError("Local rewrite returned an empty output.")
             if response.get("model_revision") != "8b403126fc14f14cfc99bb4cfa72ecbc129ea677":
                 raise RuntimeError("Worker returned an unexpected model revision.")
-            meaning_check = response.get("meaning_check")
-            if not isinstance(meaning_check, dict) or meaning_check.get("status") not in {
-                "passed",
-                "review",
-                "unavailable",
-            }:
-                raise RuntimeError("Worker did not return a meaning check.")
-            if meaning_check.get("status") == "unavailable":
-                raise RuntimeError("Meaning check could not produce a usable result.")
+            if response.get("api_version") != "1.0.0" or response.get("schema_version") != "1.0.0":
+                raise RuntimeError("Worker returned an unsupported contract version.")
+            report = response.get("verification_report")
+            status = response.get("output_status")
+            if not isinstance(report, dict) or status not in {"FLAGGED", "UNVERIFIED"}:
+                raise RuntimeError("Worker returned a missing or falsely verified status.")
+            if report.get("status") != status or report.get("independent") is not False or report.get("red_team_gate_passed") is not False:
+                raise RuntimeError("Worker verification report does not truthfully describe its checks.")
             if response.get("verification_call_count") != response.get("chunk_count"):
                 raise RuntimeError("Worker did not verify every generated section.")
             if response.get("model_call_count") != (
@@ -92,6 +93,23 @@ def main() -> int:
             attestation = json.loads(attestation_file.read_text(encoding="utf-8").strip())
             if attestation.get("scope") != "Fictional voice" or attestation.get("proof_verified") is not False:
                 raise RuntimeError("Consent attestation was not recorded with the expected disclosure.")
+            trace_file = Path(support_dir) / "run_traces.jsonl"
+            trace = json.loads(trace_file.read_text(encoding="utf-8").strip().splitlines()[-1])
+            if trace.get("run_id") != response.get("run_id") or trace.get("seed") != response.get("seed"):
+                raise RuntimeError("Reproducibility trace does not match the response.")
+            for trace_key, response_key in (
+                ("model_call_count", "model_call_count"),
+                ("rewrite_call_count", "rewrite_call_count"),
+                ("verification_call_count", "verification_call_count"),
+                ("prompt_token_count", "prompt_token_total"),
+                ("output_token_count", "output_token_count"),
+                ("verification_output_token_count", "verification_output_token_count"),
+            ):
+                if trace.get(trace_key) != response.get(response_key):
+                    raise RuntimeError(f"Reproducibility trace field {trace_key} does not match the response.")
+            trace_text = trace_file.read_text(encoding="utf-8")
+            if any(value in trace_text for value in [request["source_text"], "The porch light", response["output"]]):
+                raise RuntimeError("Run trace contains user writing or generated output.")
             summary = {
                 "status": "passed",
                 "worker_ready": ready["type"],
@@ -100,13 +118,15 @@ def main() -> int:
                 "model_call_count": response["model_call_count"],
                 "rewrite_call_count": response["rewrite_call_count"],
                 "verification_call_count": response["verification_call_count"],
-                "meaning_check_status": meaning_check["status"],
-                "meaning_issue_count": len(meaning_check.get("issues", [])),
+                "output_status": status,
+                "meaning_issue_count": len(report.get("issues", [])),
                 "output_token_count": response["output_token_count"],
                 "latency_seconds": response["latency_seconds"],
                 "cap_hit_count": response["cap_hit_count"],
                 "progress_events": sum(event.get("type") == "progress" for event in events),
                 "attestation_recorded": True,
+                "trace_recorded": True,
+                "trace_contains_user_text": trace["contains_user_text"],
                 "generated_text_saved": False,
             }
             print(json.dumps(summary, indent=2))

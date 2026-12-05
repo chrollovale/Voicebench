@@ -2700,6 +2700,7 @@ name = "voicebench-macos"
 version = "0.1.3"
 dependencies = [
  "eframe",
+ "serde",
  "serde_json",
 ]
 
