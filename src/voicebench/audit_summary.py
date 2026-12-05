@@ -159,6 +159,12 @@ def summarize(items_path: Path, pairs_path: Path, key_path: Path, output_path: P
         "pairs_annotated": len(pairs) - len(pair_missing),
         "pairs_missing": pair_missing,
         "critical_error_labels": dict(errors),
+        "critical_error_decided_count": errors["yes"] + errors["no"],
+        "critical_error_uncertain_count": errors["uncertain"],
+        "critical_error_rate_excluding_uncertain": (
+            errors["yes"] / (errors["yes"] + errors["no"])
+            if errors["yes"] + errors["no"] else None
+        ),
         "proposition_precision": total_supported / total_rewrite if total_rewrite else None,
         "proposition_recall": total_preserved / total_source if total_source else None,
         "proposition_precision_macro": (

@@ -133,3 +133,9 @@
 - Expose source-sentence coverage and rewrite-sentence support derived from the independent NLI verifier's existing bidirectional lexical candidate pairs; do not add an inference call.
 - Label the ratios as uncalibrated 1:1 sentence proxies. They are not proposition precision/recall and may undercount split or merged claims.
 - Extend the human-audit summarizer with micro/macro and arm/k descriptive statistics, duplicate/out-of-range index validation, and explicit uncertainty counts. It must never choose thresholds or imply calibration; the hard zero-critical-error gate remains.
+
+## 2026-12-05 — Amendment 018: Claude annotations are exploratory only
+
+- A completed Claude-annotated copy of the 32-item and 12-pair development packet was checked for ID/text integrity and label completeness; one item was excluded by the annotator.
+- Treat its proposition and critical-error labels as exploratory model output, not human annotation, verifier performance, or calibration evidence. Do not change thresholds or release gates based on this copy.
+- Keep the canonical packet blank for independent human review. The annotated workbook is not stored in the repository.
