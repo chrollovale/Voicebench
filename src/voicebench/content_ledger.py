@@ -36,7 +36,8 @@ UNIT_RE = re.compile(
     r"degrees?\s*[CF]|°\s*[CF]|USD|dollars?)(?=$|[^\w])",
     re.IGNORECASE,
 )
-ENTITY_RE = re.compile(r"\b(?:[A-Z][a-z]+(?:\s+[A-Z][a-z]+){0,3}|[A-Z]{2,})\b")
+ENTITY_TOKEN = r"[A-Z][A-Za-z]*(?:['’][A-Za-z]+)*(?:-[A-Za-z]+)*"
+ENTITY_RE = re.compile(rf"\b(?:{ENTITY_TOKEN}(?:\s+{ENTITY_TOKEN}){{0,3}}|[A-Z]{{2,}})\b")
 MARKDOWN_RE = re.compile(r"(?m)^(?P<marker>#{1,6}(?=\s)|[ \t]*(?:[-*+]|\d+\.)(?=\s)|[ \t]*>|[ \t]*```[^\n]*)")
 NEGATION_RE = re.compile(r"\b(?:not|never|no|none|neither|without|cannot|can't|can’t|don't|don’t|doesn't|doesn’t|isn't|isn’t|wasn't|wasn’t|won't|won’t|shouldn't|shouldn’t)\b", re.IGNORECASE)
 HEDGE_RE = re.compile(r"\b(?:may|might|could|perhaps|probably|likely|possibly|seems?|appears?|suggests?|often|usually|generally|somewhat|approximately|about)\b", re.IGNORECASE)

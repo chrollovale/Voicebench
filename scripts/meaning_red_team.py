@@ -24,6 +24,18 @@ MUTATIONS = [
     ("quote_alteration", 'The sign reads "North Entrance".', 'The sign reads "West Entrance".'),
     ("url_alteration", "Read https://example.org/guide for details.", "Read https://example.com/guide for details."),
     ("code_alteration", "Keep `size == 4` in the script.", "Keep `size == 5` in the script."),
+    ("single_name_substitution", "Pooh led the group through the forest.", "Piggy led the group through the forest."),
+    ("apostrophe_title_substitution", "Ocean's Eleven premiered in 2001.", "Oceans' Ties premiered in 2001."),
+    ("dropped_conditional", "If the rain holds, the walk may continue.", "The walk may continue."),
+    ("counterfactual_to_fact", "I would have been glad to join.", "I was glad to join."),
+    ("permanent_to_temporary_scope", "That is not ever going to happen.", "That won't happen anytime soon."),
+    ("future_to_present_fact", "They predict the team will win.", "They report the team wins."),
+    ("truncated_ending", "We can start now.", "We can start"),
+    (
+        "unrelated_fabricated_paragraph",
+        "The room has a north-facing window.",
+        "The room has a north-facing window.\n\nA separate bridge opened downtown in April.",
+    ),
 ]
 
 FAITHFUL = [
@@ -34,6 +46,8 @@ FAITHFUL = [
     ("The fee may be waived for some residents.", "Some residents may have the fee waived."),
     ("A few rooms stay open.", "Several rooms remain open."),
     ("The permit cannot be renewed online.", "Online renewal of the permit is not available."),
+    ("The title is 'Ocean's Eleven'.", "The title is 'Ocean's Eleven'."),
+    ("If traffic clears, we may arrive early.", "We may arrive early if traffic clears."),
 ]
 
 
@@ -51,7 +65,7 @@ def evaluate_probe() -> dict[str, object]:
     false_flag_rate = false_flags / len(FAITHFUL)
     synthetic_thresholds_met = recall >= 0.95 and false_flag_rate <= 0.05
     report = {
-        "suite": "synthetic_meaning_guard_probe_v2",
+        "suite": "synthetic_meaning_guard_probe_v3",
         "mutations": mutation_rows,
         "mutation_detection_recall": recall,
         "mutation_classes_detected": sum(row["detected"] for row in mutation_rows),

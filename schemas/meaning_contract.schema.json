@@ -1,0 +1,82 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://voicebench.local/schemas/meaning_contract.schema.json",
+  "title": "Transient source meaning contract",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "source_sha256",
+    "source_sentence_candidates",
+    "protected_literals",
+    "entity_candidates"
+  ],
+  "properties": {
+    "schema_version": {"const": "1.0.0"},
+    "source_sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+    "source_sentence_candidates": {
+      "type": "array",
+      "items": {"$ref": "#/$defs/sourceSentenceCandidate"}
+    },
+    "protected_literals": {
+      "type": "array",
+      "items": {"$ref": "#/$defs/protectedLiteral"}
+    },
+    "entity_candidates": {
+      "type": "array",
+      "items": {"$ref": "#/$defs/entityCandidate"}
+    }
+  },
+  "$defs": {
+    "evidencePointer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["char_start", "char_end"],
+      "properties": {
+        "char_start": {"type": "integer", "minimum": 0},
+        "char_end": {"type": "integer", "minimum": 1},
+        "quote_sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"}
+      }
+    },
+    "sourceSentenceCandidate": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "sentence_index", "text", "polarity", "modality", "hedges",
+        "quantifiers", "causal_links", "stance", "attribution", "evidence"
+      ],
+      "properties": {
+        "sentence_index": {"type": "integer", "minimum": 1},
+        "text": {"type": "string"},
+        "polarity": {"type": "string"},
+        "modality": {"type": "string"},
+        "hedges": {"type": "array", "items": {"type": "string"}},
+        "quantifiers": {"type": "array", "items": {"type": "string"}},
+        "causal_links": {"type": "array", "items": {"type": "string"}},
+        "stance": {"type": "string"},
+        "attribution": {"type": "string"},
+        "evidence": {"$ref": "#/$defs/evidencePointer"}
+      }
+    },
+    "protectedLiteral": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "text", "must_preserve", "evidence"],
+      "properties": {
+        "kind": {"type": "string"},
+        "text": {"type": "string", "minLength": 1},
+        "must_preserve": {"const": true},
+        "evidence": {"$ref": "#/$defs/evidencePointer"}
+      }
+    },
+    "entityCandidate": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["text", "evidence"],
+      "properties": {
+        "text": {"type": "string", "minLength": 1},
+        "evidence": {"$ref": "#/$defs/evidencePointer"}
+      }
+    }
+  }
+}

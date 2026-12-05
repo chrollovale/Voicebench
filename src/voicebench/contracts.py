@@ -86,6 +86,41 @@ class EditEvent(TypedDict):
     profile_version_after: NotRequired[int | None]
 
 
+class TransientSourceMeaningContractEvidencePointer(TypedDict):
+    char_start: int
+    char_end: int
+    quote_sha256: NotRequired[str]
+
+class TransientSourceMeaningContractSourceSentenceCandidate(TypedDict):
+    sentence_index: int
+    text: str
+    polarity: str
+    modality: str
+    hedges: list[str]
+    quantifiers: list[str]
+    causal_links: list[str]
+    stance: str
+    attribution: str
+    evidence: TransientSourceMeaningContractEvidencePointer
+
+class TransientSourceMeaningContractProtectedLiteral(TypedDict):
+    kind: str
+    text: str
+    must_preserve: bool
+    evidence: TransientSourceMeaningContractEvidencePointer
+
+class TransientSourceMeaningContractEntityCandidate(TypedDict):
+    text: str
+    evidence: TransientSourceMeaningContractEvidencePointer
+
+class TransientSourceMeaningContract(TypedDict):
+    schema_version: str
+    source_sha256: str
+    source_sentence_candidates: list[TransientSourceMeaningContractSourceSentenceCandidate]
+    protected_literals: list[TransientSourceMeaningContractProtectedLiteral]
+    entity_candidates: list[TransientSourceMeaningContractEntityCandidate]
+
+
 RewriteRequestScope = Literal['My own writing', 'Explicitly consented writing', 'Fictional voice']
 
 RewriteRequestIntensity = Literal['Light', 'Standard', 'Full']

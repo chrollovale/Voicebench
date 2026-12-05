@@ -13,7 +13,11 @@ class MeaningRedTeamProbeTests(unittest.TestCase):
             "negation_flip", "number_change", "unit_change", "entity_swap",
             "hedge_removal", "quantifier_change", "causal_reversal",
             "dropped_sentence", "added_claim", "quote_alteration",
-            "url_alteration", "code_alteration",
+            "url_alteration", "code_alteration", "single_name_substitution",
+            "apostrophe_title_substitution", "dropped_conditional",
+            "counterfactual_to_fact", "permanent_to_temporary_scope",
+            "future_to_present_fact", "truncated_ending",
+            "unrelated_fabricated_paragraph",
         }.issubset(classes))
 
     def test_current_guard_detects_mutations_but_remains_uncalibrated(self) -> None:
@@ -22,6 +26,9 @@ class MeaningRedTeamProbeTests(unittest.TestCase):
             for _, source, rewrite in MUTATIONS
         ]
         self.assertTrue(all(detected))
+        name_swap = next(case for case in MUTATIONS if case[0] == "single_name_substitution")
+        categories = {issue["category"] for issue in deterministic_meaning_checks(name_swap[1], name_swap[2])}
+        self.assertIn("Sentence-initial name", categories)
 
     def test_faithful_examples_are_explicitly_measured(self) -> None:
         self.assertGreaterEqual(len(FAITHFUL), 5)

@@ -231,6 +231,84 @@ pub mod edit_event {
     }
 }
 
+pub mod transient_source_meaning_contract {
+    use serde;
+    #[allow(unused_imports)]
+    use serde_json;
+    #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+    #[serde(deny_unknown_fields)]
+    pub struct TransientSourceMeaningContractEvidencePointer {
+        #[serde(rename = "char_start")]
+        pub char_start: i64,
+        #[serde(rename = "char_end")]
+        pub char_end: i64,
+        #[serde(rename = "quote_sha256", default)]
+        pub quote_sha256: Option<String>,
+    }
+
+    #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+    #[serde(deny_unknown_fields)]
+    pub struct TransientSourceMeaningContractSourceSentenceCandidate {
+        #[serde(rename = "sentence_index")]
+        pub sentence_index: i64,
+        #[serde(rename = "text")]
+        pub text: String,
+        #[serde(rename = "polarity")]
+        pub polarity: String,
+        #[serde(rename = "modality")]
+        pub modality: String,
+        #[serde(rename = "hedges")]
+        pub hedges: Vec<String>,
+        #[serde(rename = "quantifiers")]
+        pub quantifiers: Vec<String>,
+        #[serde(rename = "causal_links")]
+        pub causal_links: Vec<String>,
+        #[serde(rename = "stance")]
+        pub stance: String,
+        #[serde(rename = "attribution")]
+        pub attribution: String,
+        #[serde(rename = "evidence")]
+        pub evidence: TransientSourceMeaningContractEvidencePointer,
+    }
+
+    #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+    #[serde(deny_unknown_fields)]
+    pub struct TransientSourceMeaningContractProtectedLiteral {
+        #[serde(rename = "kind")]
+        pub kind: String,
+        #[serde(rename = "text")]
+        pub text: String,
+        #[serde(rename = "must_preserve")]
+        pub must_preserve: bool,
+        #[serde(rename = "evidence")]
+        pub evidence: TransientSourceMeaningContractEvidencePointer,
+    }
+
+    #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+    #[serde(deny_unknown_fields)]
+    pub struct TransientSourceMeaningContractEntityCandidate {
+        #[serde(rename = "text")]
+        pub text: String,
+        #[serde(rename = "evidence")]
+        pub evidence: TransientSourceMeaningContractEvidencePointer,
+    }
+
+    #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+    #[serde(deny_unknown_fields)]
+    pub struct TransientSourceMeaningContract {
+        #[serde(rename = "schema_version")]
+        pub schema_version: String,
+        #[serde(rename = "source_sha256")]
+        pub source_sha256: String,
+        #[serde(rename = "source_sentence_candidates")]
+        pub source_sentence_candidates: Vec<TransientSourceMeaningContractSourceSentenceCandidate>,
+        #[serde(rename = "protected_literals")]
+        pub protected_literals: Vec<TransientSourceMeaningContractProtectedLiteral>,
+        #[serde(rename = "entity_candidates")]
+        pub entity_candidates: Vec<TransientSourceMeaningContractEntityCandidate>,
+    }
+}
+
 pub mod rewrite_request {
     use serde;
     #[allow(unused_imports)]

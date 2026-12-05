@@ -50,20 +50,20 @@ MAX_REPAIR_OUTPUT_TOKENS = 384
 MAX_TARGETED_REPAIRS_PER_REQUEST = 3
 MAX_CONTEXT_TOKENS = 8192
 CONSENT_DISCLOSURE_VERSION = "2026-12-03-v1"
-REWRITE_PROMPT_VERSION = "rewrite_v2"
+REWRITE_PROMPT_VERSION = "rewrite_v3"
 STYLE_DOSSIER_VERSION = "style_dossier_v1"
-REWRITE_PROMPT_PATH = ROOT / "prompts" / "rewrite_v2.txt"
+REWRITE_PROMPT_PATH = ROOT / "prompts" / "rewrite_v3.txt"
 MEANING_PROMPT_VERSION = "meaning_check_v1"
-MEANING_GUARD_VERSION = "deterministic_meaning_guard_v2"
-CONTENT_LEDGER_VERSION = "content_ledger_v2"
+MEANING_GUARD_VERSION = "deterministic_meaning_guard_v3"
+CONTENT_LEDGER_VERSION = "content_ledger_v3"
 MEANING_CHECK_PROMPT_PATH = ROOT / "prompts" / "meaning_check_v1.txt"
 TARGETED_REPAIR_PROMPT_VERSION = "targeted_repair_v1"
 TARGETED_REPAIR_PROMPT_PATH = ROOT / "prompts" / "targeted_repair_v1.txt"
 MINIMAL_EDIT_VERSION = "minimal_edit_sentence_v1"
 MINIMAL_EDIT_CLASSIFIER_PROMPT_VERSION = "minimal_edit_fit_v1"
-MINIMAL_EDIT_REWRITE_PROMPT_VERSION = "minimal_edit_rewrite_v1"
+MINIMAL_EDIT_REWRITE_PROMPT_VERSION = "minimal_edit_rewrite_v2"
 MINIMAL_EDIT_CLASSIFIER_PROMPT_PATH = ROOT / "prompts" / "minimal_edit_fit_v1.txt"
-MINIMAL_EDIT_REWRITE_PROMPT_PATH = ROOT / "prompts" / "minimal_edit_rewrite_v1.txt"
+MINIMAL_EDIT_REWRITE_PROMPT_PATH = ROOT / "prompts" / "minimal_edit_rewrite_v2.txt"
 ALLOWED_SCOPES = {
     "My own writing",
     "Explicitly consented writing",
@@ -123,6 +123,70 @@ def split_source_into_chunks(text: str, tokenizer: Any, max_tokens: int = SOURCE
     return chunks or [text.strip()]
 
 
+def build_meaning_contract(source_chunk: str) -> dict[str, Any]:
+    """Build compact, evidence-linked source constraints for one rewrite chunk."""
+    ledger = build_content_ledger(source_chunk)
+    entity_leading_fillers = {
+        "a", "an", "and", "but", "because", "first", "however", "if", "so", "the",
+        "then", "therefore", "today", "when", "while", "yesterday",
+    }
+    sentence_candidates = []
+    for item in ledger["propositions"]:
+        evidence = item["evidence"]
+        sentence_candidates.append({
+            "sentence_index": item["sentence_index"] + 1,
+            "text": item["text"],
+            "polarity": item["polarity"],
+            "modality": item["modality"],
+            "hedges": item["hedges"],
+            "quantifiers": item["quantifiers"],
+            "causal_links": item["causal_links"],
+            "stance": item["stance"],
+            "attribution": item["attribution"],
+            "evidence": {
+                "char_start": evidence["char_start"],
+                "char_end": evidence["char_end"],
+                "quote_sha256": evidence["quote_sha256"],
+            },
+        })
+    protected_literals = [
+        {
+            "kind": span["kind"],
+            "text": span["text"],
+            "must_preserve": True,
+            "evidence": {
+                "char_start": span["char_start"],
+                "char_end": span["char_end"],
+            },
+        }
+        for span in ledger["protected_spans"]
+        if span["must_preserve"]
+    ]
+    entity_candidates = []
+    for span in ledger["protected_spans"]:
+        if span["kind"] != "entity":
+            continue
+        candidate = span["text"]
+        start = span["char_start"]
+        while " " in candidate and candidate.split(" ", 1)[0].casefold() in entity_leading_fillers:
+            filler, candidate = candidate.split(" ", 1)
+            start += len(filler) + 1
+        entity_candidates.append({
+            "text": candidate,
+            "evidence": {
+                "char_start": start,
+                "char_end": start + len(candidate),
+            },
+        })
+    return {
+        "schema_version": "1.0.0",
+        "source_sha256": ledger["source_sha256"],
+        "source_sentence_candidates": sentence_candidates,
+        "protected_literals": protected_literals,
+        "entity_candidates": entity_candidates,
+    }
+
+
 def build_prompt(
     tokenizer: Any,
     samples: list[str],
@@ -137,7 +201,12 @@ def build_prompt(
         else "Rewrite the whole section at the selected intensity."
     )
     data = json.dumps(
-        {"reference_samples": samples, "style_dossier": dossier, "source_passage": source_chunk},
+        {
+            "reference_samples": samples,
+            "style_dossier": dossier,
+            "source_passage": source_chunk,
+            "meaning_contract": build_meaning_contract(source_chunk),
+        },
         ensure_ascii=False,
     )
     template = REWRITE_PROMPT_PATH.read_text(encoding="utf-8")
@@ -211,6 +280,9 @@ def build_minimal_edit_rewrite_prompt(
                 {"sentence_index": index, "text": sentence}
                 for index, sentence in target_sentences
             ],
+            "meaning_contract": build_meaning_contract(
+                "\n\n".join(sentence for _, sentence in target_sentences)
+            ),
         },
         ensure_ascii=False,
     )
