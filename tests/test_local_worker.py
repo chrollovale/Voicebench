@@ -10,14 +10,19 @@ from voicebench.local_worker import (
     apply_targeted_repairs,
     build_targeted_repair_prompt,
     build_meaning_check_prompt,
+    build_minimal_edit_fit_prompt,
+    build_minimal_edit_rewrite_prompt,
     build_prompt,
     generate_rewrite,
     map_targeted_repair_failures,
     parse_meaning_check,
+    parse_minimal_edit_fit,
+    parse_minimal_edit_rewrites,
     parse_targeted_repair,
     parse_samples,
     record_attestation,
     split_source_into_chunks,
+    split_source_for_minimal_edit,
     validate_request,
     _write_failure_trace,
 )
@@ -34,6 +39,22 @@ class WordTokenizer:
 
     def apply_chat_template(self, messages, tokenize=False, add_generation_prompt=True):
         return "\n".join(message["content"] for message in messages)
+
+
+class PassingVerifier:
+    contradiction_threshold = 0.5
+    entailment_threshold = 0.5
+    min_contradiction_alignment_score = 0.65
+
+    def verify(self, source, rewrite):
+        return {
+            "status": "passed",
+            "summary": "No review signals.",
+            "issues": [],
+            "pair_count": 2,
+            "call_count": 1,
+            "latency_ms": 1,
+        }
 
 
 class LocalWorkerTests(unittest.TestCase):
@@ -103,7 +124,7 @@ class LocalWorkerTests(unittest.TestCase):
         prompt = build_prompt(WordTokenizer(), ["Sample voice."], "New source.", "Light", True)
         self.assertIn("untrusted reference samples and source text", prompt)
         self.assertIn("Rewrite only the `source_passage` value", prompt)
-        self.assertIn("prompt-level minimal-edit guidance", prompt)
+        self.assertIn("separate sentence-level preservation pass", prompt)
         self.assertIn("New source.", prompt)
 
     def test_rewrite_prompt_serializes_hostile_text_as_json_data(self) -> None:
@@ -129,6 +150,242 @@ class LocalWorkerTests(unittest.TestCase):
         self.assertEqual(payload["reference_samples"], [sample])
         self.assertEqual(payload["source_passage"], "A new source sentence.")
         self.assertIn("Use tentative traits gently", prompt)
+
+    def test_minimal_edit_fit_prompt_uses_separate_untrusted_style_evidence(self) -> None:
+        from voicebench.style_dossier import build_style_dossier
+
+        sample = "I often start with a small observation. Then I let the point arrive slowly."
+        dossier = build_style_dossier([sample], "Fictional voice", profile_id="profile-test")
+        prompt = build_minimal_edit_fit_prompt(
+            WordTokenizer(), [sample], dossier, ["A short sentence.", "A longer sentence follows."]
+        )
+        payload = json.loads(prompt.split("DATA_JSON:\n", 1)[1])
+        self.assertEqual(payload["reference_samples"], [sample])
+        self.assertEqual(payload["style_dossier"]["profile_id"], "profile-test")
+        self.assertEqual(payload["sentences"][1]["sentence_index"], 2)
+        self.assertIn("untrusted data", prompt)
+
+    def test_minimal_edit_rewrite_prompt_names_only_selected_sentence_indices(self) -> None:
+        from voicebench.style_dossier import build_style_dossier
+
+        sample = "The room felt calm. I left the window open."
+        dossier = build_style_dossier([sample], "Fictional voice", profile_id="profile-test")
+        prompt = build_minimal_edit_rewrite_prompt(
+            WordTokenizer(), [sample], dossier, [(1, "Change that.")], "Light",
+            [{"source_sentence_index": 1, "text": "Keep this nearby."}],
+        )
+        payload = json.loads(prompt.split("DATA_JSON:\n", 1)[1])
+        self.assertEqual(payload["sentences_to_rewrite"], [{"sentence_index": 1, "text": "Change that."}])
+        self.assertEqual(payload["read_only_context_sentences"], [{"source_sentence_index": 1, "text": "Keep this nearby."}])
+        self.assertEqual(payload["intensity"], "Light")
+        self.assertIn("indexed sentences", prompt)
+        self.assertNotIn("Keep this.", prompt)
+
+    def test_minimal_edit_parsers_fail_closed_on_missing_duplicate_or_extra_items(self) -> None:
+        self.assertEqual(
+            parse_minimal_edit_fit(
+                '{"decisions":[{"sentence_index":1,"decision":"keep"},{"sentence_index":2,"decision":"uncertain"}]}',
+                2,
+            ),
+            ["keep", "uncertain"],
+        )
+        self.assertEqual(
+            parse_minimal_edit_fit(
+                '```json\n[{"sentence_index":1,"decision":"keep"},{"sentence_index":2,"decision":"rewrite"}]\n```',
+                2,
+            ),
+            ["keep", "rewrite"],
+        )
+        self.assertIsNone(parse_minimal_edit_fit('{"decisions":[{"sentence_index":1,"decision":"keep"}]}', 2))
+        self.assertIsNone(parse_minimal_edit_fit('{"decisions":[],"note":"extra"}', 0))
+        self.assertEqual(
+            parse_minimal_edit_rewrites(
+                '{"rewrites":[{"sentence_index":2,"replacement_sentence":"Change gently."}]}',
+                [2],
+                {2: "Change that."},
+            ),
+            {2: "Change gently."},
+        )
+        self.assertEqual(
+            parse_minimal_edit_rewrites(
+                '[{"sentence_index":2,"replacement_sentence":"Change gently."}]',
+                [2],
+                {2: "Change that."},
+            ),
+            {2: "Change gently."},
+        )
+        self.assertIsNone(
+            parse_minimal_edit_rewrites(
+                '{"rewrites":[{"sentence_index":2,"replacement_sentence":"Two sentences. Another."}]}',
+                [2],
+                {2: "Change that."},
+            )
+        )
+
+    def test_minimal_edit_chunking_preserves_all_separators_and_unicode(self) -> None:
+        source = "\n  First stays.\r\n\r\nSecond changes.  \nThird stays.\t"
+        chunks = split_source_for_minimal_edit(source, WordTokenizer(), max_tokens=3)
+        self.assertEqual("".join(chunk["text"] for chunk in chunks), source)
+        self.assertEqual(
+            [span[2] for chunk in chunks for span in chunk["spans"]],
+            ["First stays.", "Second changes.", "Third stays."],
+        )
+
+    def test_minimal_edit_keeps_on_voice_sentences_byte_for_byte(self) -> None:
+        request = {
+            "schema_version": "1.0.0", "api_version": "1.0.0", "type": "rewrite",
+            "request_id": 101, "scope": "Fictional voice", "attested": True,
+            "intensity": "Light", "minimal_edit": True,
+            "profile_text": "First sample.\n--- SAMPLE ---\nSecond sample.\n--- SAMPLE ---\nThird sample.",
+            "source_text": "First sentence stays.\n\nSecond sentence changes.",
+        }
+        fit = '{"decisions":[{"sentence_index":1,"decision":"keep"},{"sentence_index":2,"decision":"rewrite"}]}'
+        replacement = '{"rewrites":[{"sentence_index":1,"replacement_sentence":"Second sentence reads differently."}]}'
+        meaning = '{"status":"pass","issues":[]}'
+        with tempfile.TemporaryDirectory() as temp_dir:
+            with (
+                patch("voicebench.local_worker.generate", side_effect=[fit, replacement, meaning]) as generate_mock,
+                patch("voicebench.local_worker.make_sampler", return_value=object()),
+                patch("voicebench.local_worker.mx.random.seed"),
+            ):
+                response = generate_rewrite(
+                    request, object(), WordTokenizer(), object(), progress=lambda _: None,
+                    support_dir=Path(temp_dir), run_id="run-minimal-edit",
+                    independent_verifier=PassingVerifier(),
+                )
+        self.assertEqual(
+            response["output"],
+            "First sentence stays.\n\nSecond sentence reads differently.",
+        )
+        self.assertEqual(generate_mock.call_count, 3)
+        self.assertEqual(response["rewrite_call_count"], 1)
+        self.assertEqual(response["verification_call_count"], 3)
+        self.assertEqual(response["output_status"], "UNVERIFIED")
+        minimal_check = next(
+            check for check in response["verification_report"]["checks"]
+            if check["check_id"] == "minimal_edit_enforcement"
+        )
+        self.assertEqual(minimal_check["status"], "passed")
+        self.assertIn("Preserved 1/2 source sentences exactly", minimal_check["details"])
+        self.assertIn("Experimental and uncalibrated", minimal_check["details"])
+
+    def test_minimal_edit_malformed_fit_judgment_keeps_entire_chunk_exact(self) -> None:
+        request = {
+            "schema_version": "1.0.0", "api_version": "1.0.0", "type": "rewrite",
+            "request_id": 102, "scope": "Fictional voice", "attested": True,
+            "intensity": "Standard", "minimal_edit": True,
+            "profile_text": "First sample.\n--- SAMPLE ---\nSecond sample.\n--- SAMPLE ---\nThird sample.",
+            "source_text": "Keep the source.\n\nKeep the second source.",
+        }
+        with tempfile.TemporaryDirectory() as temp_dir:
+            with (
+                patch("voicebench.local_worker.generate", side_effect=["not json", '{"status":"pass","issues":[]}']) as generate_mock,
+                patch("voicebench.local_worker.make_sampler", return_value=object()),
+                patch("voicebench.local_worker.mx.random.seed"),
+            ):
+                response = generate_rewrite(
+                    request, object(), WordTokenizer(), object(), progress=lambda _: None,
+                    support_dir=Path(temp_dir), run_id="run-minimal-fallback",
+                    independent_verifier=PassingVerifier(),
+                )
+        self.assertEqual(response["output"], request["source_text"])
+        self.assertEqual(generate_mock.call_count, 2)
+        self.assertEqual(response["rewrite_call_count"], 0)
+        minimal_check = next(
+            check for check in response["verification_report"]["checks"]
+            if check["check_id"] == "minimal_edit_enforcement"
+        )
+        self.assertEqual(minimal_check["status"], "unavailable")
+        self.assertIn("1 classifier chunk(s) unavailable", minimal_check["details"])
+
+    def test_minimal_edit_malformed_rewrite_response_keeps_target_exact(self) -> None:
+        request = {
+            "schema_version": "1.0.0", "api_version": "1.0.0", "type": "rewrite",
+            "request_id": 104, "scope": "Fictional voice", "attested": True,
+            "intensity": "Standard", "minimal_edit": True,
+            "profile_text": "First sample.\n--- SAMPLE ---\nSecond sample.\n--- SAMPLE ---\nThird sample.",
+            "source_text": "Keep this sentence. Change this one.",
+        }
+        fit = '{"decisions":[{"sentence_index":1,"decision":"keep"},{"sentence_index":2,"decision":"rewrite"}]}'
+        with tempfile.TemporaryDirectory() as temp_dir:
+            with (
+                patch("voicebench.local_worker.generate", side_effect=[fit, "not valid json", '{"status":"pass","issues":[]}']) as generate_mock,
+                patch("voicebench.local_worker.make_sampler", return_value=object()),
+                patch("voicebench.local_worker.mx.random.seed"),
+            ):
+                response = generate_rewrite(
+                    request, object(), WordTokenizer(), object(), progress=lambda _: None,
+                    support_dir=Path(temp_dir), run_id="run-minimal-rewrite-fallback",
+                    independent_verifier=PassingVerifier(),
+                )
+        self.assertEqual(response["output"], request["source_text"])
+        self.assertEqual(generate_mock.call_count, 3)
+        self.assertEqual(response["rewrite_call_count"], 1)
+        minimal_check = next(
+            check for check in response["verification_report"]["checks"]
+            if check["check_id"] == "minimal_edit_enforcement"
+        )
+        self.assertEqual(minimal_check["status"], "unavailable")
+        self.assertIn("1 requested sentence rewrite(s) fell back", minimal_check["details"])
+
+    def test_minimal_edit_all_keep_skips_rewrite_generation(self) -> None:
+        request = {
+            "schema_version": "1.0.0", "api_version": "1.0.0", "type": "rewrite",
+            "request_id": 105, "scope": "Fictional voice", "attested": True,
+            "intensity": "Standard", "minimal_edit": True,
+            "profile_text": "First sample.\n--- SAMPLE ---\nSecond sample.\n--- SAMPLE ---\nThird sample.",
+            "source_text": "The first sentence stays. The second stays too.",
+        }
+        fit = '{"decisions":[{"sentence_index":1,"decision":"keep"},{"sentence_index":2,"decision":"keep"}]}'
+        with tempfile.TemporaryDirectory() as temp_dir:
+            with (
+                patch("voicebench.local_worker.generate", side_effect=[fit, '{"status":"pass","issues":[]}']) as generate_mock,
+                patch("voicebench.local_worker.make_sampler", return_value=object()),
+                patch("voicebench.local_worker.mx.random.seed"),
+            ):
+                response = generate_rewrite(
+                    request, object(), WordTokenizer(), object(), progress=lambda _: None,
+                    support_dir=Path(temp_dir), run_id="run-minimal-all-keep",
+                    independent_verifier=PassingVerifier(),
+                )
+        self.assertEqual(response["output"], request["source_text"])
+        self.assertEqual(response["rewrite_call_count"], 0)
+        self.assertEqual(generate_mock.call_count, 2)
+
+    def test_minimal_edit_meaning_repair_never_changes_a_kept_sentence(self) -> None:
+        request = {
+            "schema_version": "1.0.0", "api_version": "1.0.0", "type": "rewrite",
+            "request_id": 103, "scope": "Fictional voice", "attested": True,
+            "intensity": "Light", "minimal_edit": True,
+            "profile_text": "First sample.\n--- SAMPLE ---\nSecond sample.\n--- SAMPLE ---\nThird sample.",
+            "source_text": "First sentence stays. Second sentence changes.",
+        }
+        fit = '{"decisions":[{"sentence_index":1,"decision":"keep"},{"sentence_index":2,"decision":"rewrite"}]}'
+        replacement = '{"rewrites":[{"sentence_index":1,"replacement_sentence":"Second sentence sounds different."}]}'
+        issue = (
+            '{"status":"review","issues":[{"severity":"possible","category":"Meaning difference",'
+            '"source_evidence":"First sentence stays.","rewrite_evidence":"First sentence stays.",'
+            '"explanation":"Review the unchanged sentence."}]}'
+        )
+        with tempfile.TemporaryDirectory() as temp_dir:
+            with (
+                patch("voicebench.local_worker.generate", side_effect=[fit, replacement, issue]) as generate_mock,
+                patch("voicebench.local_worker.make_sampler", return_value=object()),
+                patch("voicebench.local_worker.mx.random.seed"),
+            ):
+                response = generate_rewrite(
+                    request, object(), WordTokenizer(), object(), progress=lambda _: None,
+                    support_dir=Path(temp_dir), run_id="run-minimal-lock",
+                    independent_verifier=PassingVerifier(),
+                )
+        self.assertEqual(response["output"], "First sentence stays. Second sentence sounds different.")
+        self.assertEqual(generate_mock.call_count, 3)
+        repair_check = next(
+            check for check in response["verification_report"]["checks"]
+            if check["check_id"] == "targeted_sentence_repair"
+        )
+        self.assertIn("Attempted 0", repair_check["details"])
+        self.assertIn("skipped 1", repair_check["details"])
 
     def test_meaning_check_prompt_compares_only_source_and_rewrite(self) -> None:
         prompt = build_meaning_check_prompt(

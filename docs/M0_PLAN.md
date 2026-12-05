@@ -77,7 +77,7 @@ Per 1,000-word rewrite, revise the call budget to **4 model calls normally, 5 ma
 
 ## Named user controls
 
-- **Minimal-Edit Mode:** never change a sentence that passes the content ledger and supported-style checks. Rewrite only failing sentences, with surrounding context available to the generator. Report unchanged-passing-sentence fraction for all source types.
+- **Minimal-Edit Mode:** the current app uses an experimental, uncalibrated local voice-fit judge and preserves selected sentence spans exactly. Human evaluation must determine whether its keep/rewrite decisions track sentence-level voice ratings, then report unchanged-passing-sentence fractions for all source types before the behavior is treated as validated.
 - **Intensity Dial:** `Light`, `Standard`, `Full`. Light may make only high-confidence local changes; Standard applies supported context-conditioned traits; Full may recast paragraph and rhetorical structure while preserving every proposition and protected span. Intensity may change style distance, never meaning or consent scope. Log the selected intensity on every output.
 
 ## Threshold freeze

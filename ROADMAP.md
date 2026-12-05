@@ -15,7 +15,7 @@ This roadmap records unfinished work from the approved specification. A schema o
 - Extend the current evidence-linked surface Dossier with semantic extraction, confidence states, contradictory-sample detection, version history, and rollback.
 - Local rhetorical-role retrieval, topic-swap and phrase-bleed checks, k-dependent quirk budget/ablations, and interval coverage/sharpness.
 - Separate rewrite candidate calls with measured diversity and distinct reranking/evaluation verifiers.
-- Minimal-Edit measurement input and source-type aggregation are implemented in `minimal_edit_eval.py`; record unchanged passing sentence rates by source type once sentence-level voice and meaning judgments exist. The app still sends `minimal_edit: false`, and the per-sentence supported-voice check plus hard preservation rule remain unimplemented. Map intensity levels to documented, evaluated parameters.
+- Minimal-Edit now has an experimental local sentence-fit judgment and exact source-span preservation path. It fails closed to the exact source text when judgment/rewrite output is malformed, and meaning repair cannot alter sentences marked to keep. The fit judgment is uncalibrated; collect human-rated source-type results with `minimal_edit_eval.py` before making quality claims or treating it as a validated default. Map intensity levels to documented, evaluated parameters.
 - Long-document overlap, global ledger, cross-section coherence, streaming, cancellation, and resume.
 - Confirmed edit classification, explainable profile changes, and next-best-sample active learning.
 - Provider interface, mock/replay mode, consent before any remote text transfer, keychain storage, timeout/retry policy, and cost/latency tracking.

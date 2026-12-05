@@ -273,6 +273,7 @@ struct VoicebenchApp {
     scope: VoiceScope,
     attested: bool,
     intensity: Intensity,
+    minimal_edit: bool,
     busy: bool,
     next_request_id: u64,
     pending_request_id: Option<u64>,
@@ -322,6 +323,7 @@ impl VoicebenchApp {
             scope: VoiceScope::Own,
             attested: false,
             intensity: Intensity::Standard,
+            minimal_edit: true,
             busy: false,
             next_request_id: 1,
             pending_request_id: None,
@@ -375,7 +377,7 @@ impl VoicebenchApp {
             scope: self.scope.worker_value(),
             attested: self.attested,
             intensity: self.intensity.worker_value(),
-            minimal_edit: false,
+            minimal_edit: self.minimal_edit,
         };
         match self.worker.as_ref().map(|worker| worker.send(&request)) {
             Some(Ok(())) => {
@@ -447,6 +449,13 @@ impl VoicebenchApp {
                             == Some("meaning_check")
                         {
                             format!("Checking meaning in section {current} of {total} locally…")
+                        } else if matches!(
+                            event.get("stage").and_then(Value::as_str),
+                            Some("minimal_edit_fit" | "minimal_edit_rewrite")
+                        ) {
+                            format!(
+                                "Preserving only the sentences that fit in section {current} of {total}…"
+                            )
                         } else {
                             format!("Rewriting section {current} of {total} locally…")
                         };
@@ -1718,6 +1727,18 @@ impl VoicebenchApp {
                             ui.selectable_value(&mut self.intensity, intensity, intensity.label());
                         }
                     });
+                });
+                ui.add_space(tokens::SPACE_4);
+                ui.horizontal(|ui| {
+                    ui.checkbox(&mut self.minimal_edit, "Keep edits minimal")
+                        .on_hover_text(
+                            "An experimental local fit judge keeps sentences it considers on-voice exactly as written. Its judgment is not calibrated yet.",
+                        );
+                    ui.label(
+                        egui::RichText::new("Experimental fit judge")
+                            .size(11.0)
+                            .color(p.ink_secondary),
+                    );
                 });
                 ui.add_space(tokens::SPACE_4);
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -3163,6 +3184,7 @@ mod tests {
             scope: VoiceScope::Fictional,
             attested: true,
             intensity: Intensity::Standard,
+            minimal_edit: true,
             busy: false,
             next_request_id: 1,
             pending_request_id: None,
