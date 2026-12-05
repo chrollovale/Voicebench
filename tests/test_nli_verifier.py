@@ -98,6 +98,12 @@ class NliVerifierTests(unittest.TestCase):
         )
         self.assertEqual(result["status"], "review")
         self.assertTrue(any("omitted" in issue["category"].lower() for issue in result["issues"]))
+        coverage = result["sentence_coverage"]
+        self.assertFalse(coverage["calibrated"])
+        self.assertEqual(coverage["source_sentence_count"], 2)
+        self.assertEqual(coverage["source_covered_sentence_count"], 1)
+        self.assertEqual(coverage["source_sentence_coverage"], 0.5)
+        self.assertEqual(coverage["rewrite_sentence_support"], 1.0)
 
     def test_bidirectional_alignment_detects_an_added_claim(self):
         result = FakeNliVerifier().verify(
@@ -106,6 +112,9 @@ class NliVerifierTests(unittest.TestCase):
         )
         self.assertEqual(result["status"], "review")
         self.assertTrue(any("added claim" in issue["category"].lower() for issue in result["issues"]))
+        coverage = result["sentence_coverage"]
+        self.assertEqual(coverage["source_sentence_coverage"], 1.0)
+        self.assertEqual(coverage["rewrite_sentence_support"], 0.5)
 
     def test_contradiction_signal_is_never_marked_critical(self):
         result = FakeNliVerifier().verify(
@@ -131,6 +140,8 @@ class NliVerifierTests(unittest.TestCase):
         result = FakeNliVerifier().verify(source, "A short rewrite.")
         self.assertEqual(result["status"], "unavailable")
         self.assertEqual(result["call_count"], 0)
+        self.assertEqual(result["sentence_coverage"]["status"], "unavailable")
+        self.assertIsNone(result["sentence_coverage"]["source_sentence_coverage"])
 
 
 if __name__ == "__main__":

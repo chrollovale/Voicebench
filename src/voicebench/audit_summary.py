@@ -26,11 +26,39 @@ def parse_indexes(value: str, denominator: int, field: str, audit_id: str) -> se
     if value.strip().lower() in {"none", "none.", "n/a"}:
         return set()
     raw = [part for part in re.split(r"[,;\s]+", value.strip()) if part]
-    indexes = {int(part) for part in raw}
+    try:
+        parsed = [int(part) for part in raw]
+    except ValueError as error:
+        raise ValueError(f"{audit_id}: {field} must contain only one-based integer indexes") from error
+    if len(parsed) != len(set(parsed)):
+        raise ValueError(f"{audit_id}: {field} contains duplicate indexes")
+    indexes = set(parsed)
     invalid = sorted(index for index in indexes if index < 1 or index > denominator)
     if invalid:
         raise ValueError(f"{audit_id}: {field} has out-of-range indexes {invalid}")
     return indexes
+
+
+def _group_summary(rows: list[dict[str, Any]]) -> dict[str, Any]:
+    source_total = sum(row["source_proposition_count"] for row in rows)
+    preserved_total = sum(row["preserved_source_proposition_count"] for row in rows)
+    rewrite_total = sum(row["rewrite_proposition_count"] for row in rows)
+    supported_total = sum(row["supported_rewrite_proposition_count"] for row in rows)
+    labels = Counter(row["critical_meaning_error"] for row in rows)
+    decided = labels["yes"] + labels["no"]
+    return {
+        "item_count": len(rows),
+        "proposition_precision_micro": supported_total / rewrite_total if rewrite_total else None,
+        "proposition_recall_micro": preserved_total / source_total if source_total else None,
+        "proposition_precision_macro": (
+            sum(row["proposition_precision"] for row in rows) / len(rows) if rows else None
+        ),
+        "proposition_recall_macro": (
+            sum(row["proposition_recall"] for row in rows) / len(rows) if rows else None
+        ),
+        "critical_error_labels": dict(labels),
+        "critical_error_rate_excluding_uncertain": labels["yes"] / decided if decided else None,
+    }
 
 
 def summarize(items_path: Path, pairs_path: Path, key_path: Path, output_path: Path) -> dict[str, Any]:
@@ -90,6 +118,8 @@ def summarize(items_path: Path, pairs_path: Path, key_path: Path, output_path: P
             "preserved_source_proposition_count": len(preserved),
             "rewrite_proposition_count": len(rewrite_props),
             "supported_rewrite_proposition_count": len(supported),
+            "proposition_precision": len(supported) / len(rewrite_props),
+            "proposition_recall": len(preserved) / len(source_props),
             "critical_meaning_error": critical,
             "critical_error_type": row.get("critical_error_type", ""),
         })
@@ -109,6 +139,16 @@ def summarize(items_path: Path, pairs_path: Path, key_path: Path, output_path: P
         pair_counts[matchup][f"meaning_{meaning}"] += 1
 
     complete = not missing and not pair_missing
+    annotated_items = [row for row in item_annotations if not row.get("excluded")]
+    by_arm: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    by_k: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    by_arm_and_k: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    for row in annotated_items:
+        arm = str(row.get("arm") or "unknown")
+        k = str(row.get("k") if row.get("k") is not None else "unknown")
+        by_arm[arm].append(row)
+        by_k[k].append(row)
+        by_arm_and_k[f"{arm} | k={k}"].append(row)
     result: dict[str, Any] = {
         "status": "complete_annotations" if complete else "annotations_incomplete",
         "items_total": len(items),
@@ -121,6 +161,14 @@ def summarize(items_path: Path, pairs_path: Path, key_path: Path, output_path: P
         "critical_error_labels": dict(errors),
         "proposition_precision": total_supported / total_rewrite if total_rewrite else None,
         "proposition_recall": total_preserved / total_source if total_source else None,
+        "proposition_precision_macro": (
+            sum(row["proposition_precision"] for row in annotated_items) / len(annotated_items)
+            if annotated_items else None
+        ),
+        "proposition_recall_macro": (
+            sum(row["proposition_recall"] for row in annotated_items) / len(annotated_items)
+            if annotated_items else None
+        ),
         "proposition_totals": {
             "source": total_source,
             "preserved_source": total_preserved,
@@ -128,9 +176,17 @@ def summarize(items_path: Path, pairs_path: Path, key_path: Path, output_path: P
             "supported_rewrite": total_supported,
         },
         "pairwise_preferences_by_matchup": {matchup: dict(counts) for matchup, counts in pair_counts.items()},
+        "human_metrics_by_arm": {group: _group_summary(rows) for group, rows in sorted(by_arm.items())},
+        "human_metrics_by_k": {group: _group_summary(rows) for group, rows in sorted(by_k.items())},
+        "human_metrics_by_arm_and_k": {
+            group: _group_summary(rows) for group, rows in sorted(by_arm_and_k.items())
+        },
         "item_annotations": item_annotations,
         "thresholds_set": False,
-        "note": "This script summarizes human labels; it never chooses thresholds or opens the test split.",
+        "note": (
+            "Micro and macro human-label rates are descriptive only. This script never chooses thresholds, "
+            "claims verifier calibration, or opens the test split. Critical-error labels are not a release gate by themselves."
+        ),
     }
     output_path.write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
     print(json.dumps(result, ensure_ascii=False, indent=2))

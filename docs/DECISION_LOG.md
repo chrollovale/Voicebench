@@ -127,3 +127,9 @@
 - Limit repair generations to three per request. The model returns one replacement per target in strict JSON; application code splices only those sentence spans, preserving every byte outside them.
 - Run same-model review, independent local NLI, and deterministic checks on the repaired chunk. Retain the repair only if every check is available and reports no issue; otherwise restore the original generated chunk and keep its findings visible.
 - Record repair prompt version and actual generation/review call and token counts in the content-free run record. The preview remains UNVERIFIED even after a clean re-check; human calibration and the zero-critical-error evaluation gate are still required.
+
+## 2026-12-05 — Amendment 017: directional sentence coverage disclosure
+
+- Expose source-sentence coverage and rewrite-sentence support derived from the independent NLI verifier's existing bidirectional lexical candidate pairs; do not add an inference call.
+- Label the ratios as uncalibrated 1:1 sentence proxies. They are not proposition precision/recall and may undercount split or merged claims.
+- Extend the human-audit summarizer with micro/macro and arm/k descriptive statistics, duplicate/out-of-range index validation, and explicit uncertainty counts. It must never choose thresholds or imply calibration; the hard zero-critical-error gate remains.

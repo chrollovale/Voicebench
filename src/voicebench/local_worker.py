@@ -874,6 +874,43 @@ def generate_rewrite(
         if unavailable_independent_sections
         else ("flagged" if independent_issues else "passed")
     )
+    sentence_coverage_results = [
+        result["sentence_coverage"]
+        for result in independent_verification_results
+        if isinstance(result.get("sentence_coverage"), dict)
+        and result["sentence_coverage"].get("status") == "available"
+    ]
+    source_sentence_total = sum(
+        int(result.get("source_sentence_count", 0)) for result in sentence_coverage_results
+    )
+    source_sentence_covered = sum(
+        int(result.get("source_covered_sentence_count", 0))
+        for result in sentence_coverage_results
+    )
+    rewrite_sentence_total = sum(
+        int(result.get("rewrite_sentence_count", 0)) for result in sentence_coverage_results
+    )
+    rewrite_sentence_supported = sum(
+        int(result.get("rewrite_supported_sentence_count", 0))
+        for result in sentence_coverage_results
+    )
+    if sentence_coverage_results:
+        thresholds = sorted({
+            float(result["entailment_threshold"]) for result in sentence_coverage_results
+        })
+        threshold_text = ", ".join(f"{threshold:.2f}" for threshold in thresholds)
+        sentence_coverage_details = (
+            f"Uncalibrated sentence proxy: {source_sentence_covered}/{source_sentence_total} "
+            f"source sentence candidates had an aligned rewrite at the entailment cutoff "
+            f"({threshold_text}); {rewrite_sentence_supported}/{rewrite_sentence_total} rewrite "
+            "sentence candidates had an aligned source. This 1:1 lexical retrieval measure is "
+            "not atomic proposition precision/recall and can undercount valid split/merged claims."
+        )
+    else:
+        sentence_coverage_details = (
+            "Directional sentence-candidate coverage was unavailable; proposition coverage "
+            "has not been measured."
+        )
     verification_report = {
         "schema_version": SCHEMA_VERSION,
         "run_id": run_id,
@@ -904,7 +941,8 @@ def generate_rewrite(
                     f"({nli_latency_ms} ms); contradiction alert ≥{getattr(independent_verifier, 'contradiction_threshold', 0.5):.2f} "
                     f"only at content alignment ≥{getattr(independent_verifier, 'min_contradiction_alignment_score', 0.65):.2f}, "
                     f"entailment review <{getattr(independent_verifier, 'entailment_threshold', 0.5):.2f}. "
-                    "These provisional cutoffs are not human-calibrated."
+                    "These provisional cutoffs are not human-calibrated. "
+                    + sentence_coverage_details
                 ),
             },
             {

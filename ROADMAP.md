@@ -4,7 +4,7 @@ This roadmap records unfinished work from the approved specification. A schema o
 
 ## P0 — before any trust or release claim
 
-- Extend the current heuristic sentence-candidate ledger into proposition extraction, normalized entity/date/unit checks, sentence alignment, and measured coverage/addition checks.
+- Extend the heuristic sentence-candidate ledger into atomic proposition extraction and robust cross-sentence alignment. The independent verifier now reports directional sentence-candidate coverage from its existing pass; this is a lexical 1:1 proxy, not proposition precision/recall or semantic coverage.
 - Calibrate the integrated independent local NLI verifier on human-audited development data; keep the locked test split untouched until thresholds are frozen.
 - Expand the mutation suite beyond the current 12 mutations / 7 faithful examples, measure per-class recall and false flags on human-reviewed rewrites, and do not expose VERIFIED before that gate passes.
 - Bounded sentence-targeted repair is now implemented in the app: at most three repair calls per request, no critical or ambiguous targets, byte-preserving span replacement, full re-check, and rollback on any failed check. Remaining: human-calibrated critical-error gate, zero-critical-error evaluation, and visible unresolved issue handling through long-document flows.

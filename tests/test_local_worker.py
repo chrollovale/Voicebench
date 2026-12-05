@@ -413,6 +413,14 @@ class LocalWorkerTests(unittest.TestCase):
                         "rewrite_evidence": rewrite,
                         "explanation": "Review the possible difference.",
                     }],
+                    "sentence_coverage": {
+                        "status": "available",
+                        "source_sentence_count": 2,
+                        "source_covered_sentence_count": 1,
+                        "rewrite_sentence_count": 2,
+                        "rewrite_supported_sentence_count": 1,
+                        "entailment_threshold": 0.5,
+                    },
                     "pair_count": 3,
                     "call_count": 1,
                     "latency_ms": 12,
@@ -462,6 +470,8 @@ class LocalWorkerTests(unittest.TestCase):
             self.assertTrue(any(check["check_id"] == "content_ledger_protected_spans" for check in report["checks"]))
             nli_check = next(check for check in report["checks"] if check["check_id"] == "independent_meaning_verifier")
             self.assertEqual(nli_check["status"], "flagged")
+            self.assertIn("1/2 source sentence candidates", nli_check["details"])
+            self.assertIn("not atomic proposition precision/recall", nli_check["details"])
             repair_check = next(check for check in report["checks"] if check["check_id"] == "targeted_sentence_repair")
             self.assertEqual(repair_check["status"], "flagged")
             trace = json.loads((Path(temp_dir) / "run_traces.jsonl").read_text(encoding="utf-8").strip())

@@ -226,6 +226,9 @@ class LocalNliVerifier:
                 "status": "unavailable",
                 "summary": "The independent meaning check reached its per-section sentence limit.",
                 "issues": [],
+                "sentence_coverage": self._unavailable_sentence_coverage(
+                    len(source_sentences), len(rewrite_sentences)
+                ),
                 "pair_count": 0,
                 "call_count": 0,
                 "latency_ms": round((time.perf_counter() - started) * 1000),
@@ -241,6 +244,9 @@ class LocalNliVerifier:
                 "status": "unavailable",
                 "summary": "The independent meaning check could not align source and rewrite sentences.",
                 "issues": [],
+                "sentence_coverage": self._unavailable_sentence_coverage(
+                    len(source_sentences), len(rewrite_sentences)
+                ),
                 "pair_count": 0,
                 "call_count": 0,
                 "latency_ms": round((time.perf_counter() - started) * 1000),
@@ -257,6 +263,9 @@ class LocalNliVerifier:
                 "status": "unavailable",
                 "summary": "The independent meaning check returned incomplete sentence scores.",
                 "issues": [],
+                "sentence_coverage": self._unavailable_sentence_coverage(
+                    len(source_sentences), len(rewrite_sentences)
+                ),
                 "pair_count": len(candidate_pairs),
                 "call_count": 0,
                 "latency_ms": round((time.perf_counter() - started) * 1000),
@@ -275,6 +284,44 @@ class LocalNliVerifier:
             alignment: score
             for alignment, score in alignment_scores.items()
             if score >= self.min_alignment_score
+        }
+
+        # These are directional sentence-candidate measurements, not atomic
+        # proposition precision/recall. A source candidate is counted only if
+        # some plausible rewrite candidate entails it; the reverse direction
+        # measures whether some source candidate supports each rewrite one.
+        best_source_entailment: dict[int, float] = {}
+        best_rewrite_entailment: dict[int, float] = {}
+        for (source_index, rewrite_index), (forward, reverse) in by_alignment.items():
+            if (source_index, rewrite_index) not in plausible_alignments:
+                continue
+            best_source_entailment[source_index] = max(
+                best_source_entailment.get(source_index, 0.0), reverse["entailment"]
+            )
+            best_rewrite_entailment[rewrite_index] = max(
+                best_rewrite_entailment.get(rewrite_index, 0.0), forward["entailment"]
+            )
+        source_covered = sum(
+            score >= self.entailment_threshold for score in best_source_entailment.values()
+        )
+        rewrite_supported = sum(
+            score >= self.entailment_threshold for score in best_rewrite_entailment.values()
+        )
+        sentence_coverage = {
+            "status": "available",
+            "method": "best bidirectional entailment over lexical sentence candidates",
+            "entailment_threshold": self.entailment_threshold,
+            "source_sentence_count": len(source_sentences),
+            "source_covered_sentence_count": source_covered,
+            "source_sentence_coverage": (
+                source_covered / len(source_sentences) if source_sentences else None
+            ),
+            "rewrite_sentence_count": len(rewrite_sentences),
+            "rewrite_supported_sentence_count": rewrite_supported,
+            "rewrite_sentence_support": (
+                rewrite_supported / len(rewrite_sentences) if rewrite_sentences else None
+            ),
+            "calibrated": False,
         }
 
         findings: list[dict[str, Any]] = []
@@ -405,9 +452,26 @@ class LocalNliVerifier:
             "status": status,
             "summary": summary,
             "issues": issues,
+            "sentence_coverage": sentence_coverage,
             "pair_count": len(candidate_pairs),
             "call_count": (len(directions) + self.batch_size - 1) // self.batch_size,
             "latency_ms": latency_ms,
+        }
+
+    def _unavailable_sentence_coverage(
+        self, source_count: int, rewrite_count: int
+    ) -> dict[str, Any]:
+        return {
+            "status": "unavailable",
+            "method": "best bidirectional entailment over lexical sentence candidates",
+            "entailment_threshold": self.entailment_threshold,
+            "source_sentence_count": source_count,
+            "source_covered_sentence_count": None,
+            "source_sentence_coverage": None,
+            "rewrite_sentence_count": rewrite_count,
+            "rewrite_supported_sentence_count": None,
+            "rewrite_sentence_support": None,
+            "calibrated": False,
         }
 
     @staticmethod
