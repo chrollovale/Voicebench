@@ -55,7 +55,7 @@ The contracts are generated from checked-in schemas and the worker serializes sa
 
 | Severity | Defect and evidence |
 |---|---|
-| Major | Meaning safety remains uncalibrated. The app has local NLI and literal checks plus a bounded repair path, but no audited proposition coverage/precision/recall or zero-critical-error evaluation gate. The synthetic probe is 12/12 mutations and 0/7 faithful examples only; clean output is UNVERIFIED. |
+| Major | Meaning safety remains uncalibrated. The returned M0 human audit now provides proposition labels, and the pinned NLI score curve has been compared with them on the same development sample. Sentence-level NLI review flagged all 8 critical-error items but also flagged 14 of 23 items labeled no. The audited outputs contain critical errors, so the zero-critical-error gate has not passed. The synthetic probe remains 12/12 mutations and 0/7 faithful examples only; clean output is UNVERIFIED. |
 | Major | Long rewrites lack shared cross-section state. Each token-bounded section is rewritten/reviewed separately without overlap, global ledger, coherence repair, cancellation, or resume; call/latency budgets can grow with section count. |
 | Major | Voice transfer is heuristic. Dossier traits are surface patterns and prompt guidance; role-matched example retrieval, topic-bleed checks, distinct product candidates, and calibrated voice evaluation are not present. |
 | Major | Profile lifecycle is session-only. Samples and derived Dossier are not persisted; no profile version history, confirmed-edit learning, rollback, or leave-one-out self-test exists. |
@@ -130,7 +130,7 @@ At the Phase B checkpoint, open major work included independent calibrated NLI, 
 - Added a separate local `cross-encoder/nli-deberta-v3-base` model pinned to revision `6c749ce3425cd33b46d187e45b92bbf96ee12ec7`. It is loaded as an optional verifier, distinct from Qwen generation, with bounded local sentence-pair retrieval and entailment scoring in both directions.
 - The UI now discloses independent NLI availability. Run traces include its pinned model version and count its inference batches; traces still contain no user text or evidence excerpts. If the NLI checkpoint cannot be loaded, rewriting falls back to the same-model/literal review and remains UNVERIFIED.
 - The standalone synthetic NLI probe reports 12/12 mutation classes flagged and 0/7 faithful examples flagged (2.26 seconds to score after model loading on the latest run). This is not a human-calibrated gate; the independent check can flag review signals but cannot produce VERIFIED.
-- Remaining P0 verifier work after the repair slice: human audit, proposition-level coverage/precision and recall calibration, larger red-team set with ≥0.95 critical-class recall and ≤0.05 false flags, zero-critical-error evaluation, and robust cross-sentence alignment. Do not open the locked test set before the human audit and dated threshold freeze.
+- Remaining P0 verifier work after the repair slice: review the same-sample verifier disagreements, set proposition precision/recall acceptance gates, freeze retrieval/contradiction thresholds, run a larger red-team set with ≥0.95 critical-class recall and ≤0.05 false flags, obtain a zero-critical-error evaluation, and implement robust cross-sentence alignment. Do not open the locked test set before the dated threshold and protocol freeze.
 
 ### 2026-12-05 follow-up — alignment false-positive regression
 

@@ -139,3 +139,10 @@
 - A completed Claude-annotated copy of the 32-item and 12-pair development packet was checked for ID/text integrity and label completeness; one item was excluded by the annotator.
 - Treat its proposition and critical-error labels as exploratory model output, not human annotation, verifier performance, or calibration evidence. Do not change thresholds or release gates based on this copy.
 - Keep the canonical packet blank for independent human review. The annotated workbook is not stored in the repository.
+
+## 2026-12-05 — M0 human audit returned (no threshold change)
+
+- The returned blinded workbook contains complete labels for 32 rewrite items and 12 pairs. Preserve the canonical blank CSVs and answer key; the returned workbook and row-level human judgments remain local and gitignored.
+- The sample has 198 source propositions (177 preserved) and 194 rewrite propositions (178 supported). Human micro precision/recall are 0.918/0.894 and macro precision/recall are 0.913/0.894. Critical labels are 8 yes, 23 no, and 1 uncertain. The hard zero-critical-error gate is not met in these development outputs.
+- The pinned NLI score curve was compared with each manually enumerated proposition. At the configured 0.50 entailment cutoff, source-preservation P/R against labels are 0.970/0.921 and rewrite-support P/R are 0.962/0.983. At 0.65 they are 0.976/0.921 and 0.962/0.983; combined F1 improves by less than 0.01. Keep 0.50 for provisional development diagnostics; no cutoff changed.
+- The sentence-level review flags all 8 human-labeled critical items, plus 14 of 23 items labeled no. This same-sample result is not calibrated. Proposition acceptance gates, retrieval/contradiction cutoff review, and the protocol freeze remain open; do not score the locked test split.

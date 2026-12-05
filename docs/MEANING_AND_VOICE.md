@@ -10,7 +10,7 @@ The worker also builds a transient content ledger from the source. It records on
 
 This is a review aid, not a guarantee. Sentence matching uses lexical retrieval to bound NLI work, so distant paraphrases, cross-sentence relations, unfamiliar or ambiguous date formats, attribution changes, or omitted/invented propositions may be missed. The provisional cutoffs can also flag a faithful rewrite. Always compare the rewrite with the source before using it.
 
-The app will not call an output **VERIFIED** until an independent verifier has passed a frozen red-team suite, the human audit sets and freezes thresholds, and the report contains the required evidence. The current synthetic probes meet numeric targets on only 12 mutation classes and 7 faithful examples, which is too small for calibration.
+The app will not call an output **VERIFIED** until an independent verifier has passed a frozen red-team suite, the M0 human-audit labels have informed a dated threshold freeze, and the report contains the required evidence. The human-labeled M0 sample is complete, but the zero-critical-error gate failed on its development outputs and the verifier thresholds remain uncalibrated. The synthetic probes cover only 12 mutation classes and 7 faithful examples, which is too small for calibration.
 
 ## Voice in the current app
 

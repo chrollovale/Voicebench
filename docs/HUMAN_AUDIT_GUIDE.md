@@ -1,6 +1,6 @@
-# M0 development-set human audit
+# M0 development-set human audit (completed)
 
-This audit is the human calibration step for proposition precision/recall thresholds. It uses only the 20-author development split. The held-out test split stays locked until annotations are returned, a dated threshold amendment is recorded, and the evaluation protocol is frozen.
+The returned audit contains complete labels for 32 rewrite items and 12 pairs from the 20-author development split. Its results and limitations are summarized in `M0_PLAN.md`. Keep the returned workbook and row-level labels local and gitignored. The audit informs calibration, but it did not establish release thresholds: verifier disagreements and remaining cutoffs still need review, and the held-out test split stays locked until the protocol is frozen.
 
 ## What to annotate
 
@@ -23,6 +23,20 @@ The packet generator creates `runs/tier0/human_audit_items.csv` with randomly or
 
 The sample covers B outputs across k=1,2,3,5,10 and includes matched A/neutral/wrong-voice examples for a subset of source tasks. This is a calibration sample, not the Tier 1 blind preference study. Tier 1 remains a separate pilot with the user and 5–10 consenting participants.
 
-## Gate before test
+## Reproducing the audit and gate before test
 
-Once the completed CSV is returned, run `PYTHONPATH=src .venv/bin/python -m voicebench.audit_summary` to summarize labels; it never sets thresholds. It reports micro and macro proposition rates, descriptive arm/k strata, the overall and per-group critical-error rate excluding uncertain labels, and exclusions. These are human-labeled rates on this audited sample, not verifier calibration by themselves; compare predictions with labels and review disagreements before changing a cutoff. Summarize exclusions, proposition precision/recall, critical-error counts and types, and any annotator uncertainty. Rebaseline provisional cutoffs on this development sample only, add a dated amendment with old/new values and rationale, and freeze the protocol before generating or scoring test outputs. Zero critical meaning errors remains a hard gate. Do not infer a release threshold from the public-style similarity metrics alone.
+Preserve the blank canonical CSVs and export annotations to separate local files. The repository audit run uses:
+
+```sh
+PYTHONPATH=src .venv/bin/python -m voicebench.audit_summary \
+  --items runs/tier0/human_audit_items_human.csv \
+  --pairs runs/tier0/human_audit_pairs_human.csv \
+  --key runs/tier0/human_audit_key.csv \
+  --output runs/tier0/human_audit_results_human.json
+
+HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 PYTHONPATH=src .venv/bin/python -m voicebench.audit_verifier_eval \
+  --items runs/tier0/human_audit_items_human.csv \
+  --output runs/tier0/human_audit_proposition_verifier.json
+```
+
+The first command reports micro and macro human proposition rates, descriptive arm/k strata, critical-error counts and exclusions. The second compares pinned NLI scores on the human-listed propositions at a threshold grid. It does not choose a cutoff. Both results are limited to this development sample; proposition-pair scores from the same item are correlated. Review the saved score curves and false positives/false negatives before changing any threshold. Record the old and new values, rationale, and affected measures in a dated amendment. Freeze the protocol before generating or scoring test outputs. Zero critical meaning errors remains a hard gate. Do not infer a release threshold from public-style similarity metrics alone.
