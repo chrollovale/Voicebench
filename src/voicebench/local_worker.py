@@ -53,7 +53,7 @@ STYLE_DOSSIER_VERSION = "style_dossier_v1"
 REWRITE_PROMPT_PATH = ROOT / "prompts" / "rewrite_v2.txt"
 MEANING_PROMPT_VERSION = "meaning_check_v1"
 MEANING_GUARD_VERSION = "deterministic_meaning_guard_v2"
-CONTENT_LEDGER_VERSION = "content_ledger_v1"
+CONTENT_LEDGER_VERSION = "content_ledger_v2"
 MEANING_CHECK_PROMPT_PATH = ROOT / "prompts" / "meaning_check_v1.txt"
 ALLOWED_SCOPES = {
     "My own writing",

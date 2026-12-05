@@ -69,10 +69,11 @@ The sentence comparison is exact normalized text matching; it does not measure p
 
 ### Latest verification — December 5, 2026
 
-- Rust: 8 tests passed. Python: 55 tests passed.
-- Latest pinned-model smoke with Dossier and alignment changes: one chunk, three model calls (rewrite, same-model review, one NLI inference batch), 20 output tokens, and 5.86 seconds. The NLI batch took 841 ms. The synthetic rewrite matched its source, no findings were raised, and output remained UNVERIFIED; counters matched and the trace contained no source or output text.
+- Rust: 8 tests passed. Python: 58 tests passed.
+- Latest pinned-model smoke with Dossier, alignment, and date-normalization changes: one chunk, three model calls (rewrite, same-model review, one NLI inference batch), 20 output tokens, and 6.31 seconds. The NLI batch took 752 ms. The synthetic rewrite matched its source, no findings were raised, and output remained UNVERIFIED; counters matched and the trace contained no source or output text.
 - Manual `/Applications/Voicebench Preview 2026-12-05.app` check: it launched with the local model ready. Pasting a 26-word fictional sample enabled Add sample; the sample Copy action followed by macOS Command-V reproduced the exact text in a second sample editor. The old installed app was left running and untouched.
 - Latest `/Applications/Voicebench Preview 2026-12-05 Low-K.app` check: the model loaded, the fictional-voice attestation was explicitly confirmed, and a 16-word synthetic sample was pasted, copied through the app's Copy action, and reproduced exactly with Command-V in a second editor. The specimen was removed; no rewrite ran and the session ended with zero samples.
+- Latest `/Applications/Voicebench Preview 2026-12-05 Dates.app` check: the app launched with the on-device model ready; its scope disclosure was visible, and the session had zero samples. The date-check update is in the Python worker, so clipboard behavior was unchanged; the prior Low-K build's exact clipboard round trip remains separately documented above.
 - Synthetic meaning probe v2: 12/12 mutation classes detected and 0/7 faithful examples flagged. The numeric targets are met on the tiny synthetic set, but the calibrated gate remains NOT CALIBRATED; see `EVALUATION_REPORT.md`.
 
 ### Independent NLI addition — December 5, 2026

@@ -14,7 +14,7 @@ Scope: read the Phase 3 specification, decision log/amendments, UI brief/tokens,
 | #22 Edit classification | Hidden from the current result UI; no classifier | MISSING | User edits do not update the Dossier. |
 | #23 Next-best-sample active learning | None | MISSING | No uncertainty-driven sample recommendations. |
 | Candidate diversity / reranking | Research harness varies seeds and scores candidates; app emits one rewrite per chunk | PARTIAL | No product candidate set, retrieval accounting, or separate reranker. |
-| Content ledger / protected spans | Transient `content_ledger.py` candidate ledger plus literal preservation guard; regression tests | PARTIAL | Heuristic sentence candidates, not atomic propositions, normalized entity/date checks, or semantic coverage/precision/recall. |
+| Content ledger / protected spans | Transient `content_ledger.py` candidate ledger plus literal preservation guard; common unambiguous dates normalize to ISO; regression tests | PARTIAL | Heuristic sentence candidates, not atomic propositions, robust entity/date resolution, or semantic coverage/precision/recall. Ambiguous slash dates remain unconverted. |
 | Meaning verification | Same-model second pass, independent local NLI, deterministic checks, result disclosure | PARTIAL | Uncalibrated; no critical-error gate or targeted repair. A clean result is UNVERIFIED. |
 | VERIFIED / FLAGGED / UNVERIFIED | Versioned result/report schemas; UI rejects inconsistent reports and cannot enable VERIFIED without independent plus red-team checks | REAL (status semantics) | The passing red-team gate is not implemented; VERIFIED stays unreachable. UNVERIFIED text remains available with an explicit manual-review status. |
 | Mutation/red-team suite | 12 mutation classes and 7 faithful examples, deterministic and NLI probes | PARTIAL | Tiny synthetic set; no human calibration, zero-critical-error result, or frozen gate. |
@@ -74,7 +74,7 @@ An unavailable meaning verifier returns a successful rewrite payload with an exp
 | Privacy | Local inference; no sample/source/output in traces; attestation records only scope/count; no telemetry | No encrypted persistent profiles or crash-report scrub audit; ad-hoc bundle relies on checkout isolation. |
 | Meaning | Independent local NLI and deterministic checks are wired and visible | Not human-calibrated; no atomic proposition coverage, targeted repair, or zero-critical-error evidence. |
 | Licensing | Model/dataset rights matrix prepared; public corpus and evaluator limits documented | Some research model/corpus rights remain unresolved; no complete SBOM/third-party notice package. |
-| Performance | Current one-request smoke: 3 model calls, 20 output tokens, 5.86 seconds total, NLI 841 ms | One synthetic request is not a distribution; long-document total latency and memory are not profiled. |
+| Performance | Current one-request smoke: 3 model calls, 20 output tokens, 6.31 seconds total, NLI 752 ms | One synthetic request is not a distribution; long-document total latency and memory are not profiled. |
 | UX honesty | Scope attestation disclosure, clipboard tested, explicit UNVERIFIED state; hidden unwired controls | Result can still be copied when UNVERIFIED; no automated accessibility or all-state UI test. |
 
 ## Current missing foundations and next priorities
@@ -83,11 +83,11 @@ Next in order: human-audited development calibration and a larger frozen red-tea
 
 ## Current validation and package
 
-- `cargo test --manifest-path app/Cargo.toml`: 8 passed. `PYTHONPATH=src .venv/bin/python -m unittest discover -s tests -v`: 56 passed.
+- `cargo test --manifest-path app/Cargo.toml`: 8 passed. `PYTHONPATH=src .venv/bin/python -m unittest discover -s tests -v`: 58 passed.
 - `cargo fmt --check`, generated contract `--check`, Python compilation, schema parsing, and `git diff --check`: passed.
-- Latest pinned-model worker smoke: 1 chunk, 3 model calls (rewrite, same-model review, one NLI batch), 2 verification calls, 20 output tokens, 5.86 seconds; NLI 841 ms. Output matched the synthetic input, no findings, UNVERIFIED; trace held no writing text.
+- Latest pinned-model worker smoke: 1 chunk, 3 model calls (rewrite, same-model review, one NLI batch), 2 verification calls, 20 output tokens, 6.31 seconds; NLI 752 ms. Output matched the synthetic input, no findings, UNVERIFIED; trace held no writing text.
 - Latest synthetic NLI diagnostic: 12/12 mutation classes flagged, 0/7 faithful examples flagged, 1.23 seconds after model load; gate remains NOT CALIBRATED.
-- Latest `/Applications/Voicebench Preview 2026-12-05 Low-K.app` launched with models ready. Fictional scope was attested; a synthetic sample completed the add/copy/Command-V paste round trip exactly. Test sample removed; app left with zero samples. Bundle signature and `Info.plist` validation passed.
+- Latest `/Applications/Voicebench Preview 2026-12-05 Dates.app` launched with the on-device model ready and showed zero samples. The fictional-voice scope view and its “not verified proof” disclosure were visible; no sample or rewrite was submitted. The distinct bundle signature and `Info.plist` validation passed. The prior Low-K build separately passed the synthetic add/copy/Command-V exact-text round trip.
 
 ## Initial Phase A baseline (historical; pre-Phase B)
 
@@ -155,3 +155,9 @@ Open major work remains: independent calibrated NLI, proposition ledger and cove
 - Added zero-score retrieval for pairs with no shared content words, cross-output content coverage to avoid omission/addition alerts when a claim is split or merged across adjacent sentences, and a separate 0.65 two-sided content-overlap floor before contradiction alerts. All new cutoffs remain provisional; a contrast/role reversal with low lexical overlap can now be missed and should remain a human review risk.
 - The latest synthetic 19-case NLI probe flags 12/12 mutations and 0/7 faithful examples; it took 1.23 seconds after model load. Latest full validation passes: 8 Rust tests, 56 Python tests, contract generation, formatting, compilation, and diff checks.
 - The latest one-request pinned-model smoke used 3 model calls (rewrite, same-model review, one NLI batch), 2 verification calls, and 20 output tokens; total 5.86 seconds, NLI batch 841 ms. The generated text matched the synthetic source exactly, no findings were raised, and the result stayed UNVERIFIED. This is one request, not calibration or a latency distribution.
+
+### Meaning-ledger follow-up — conservative date normalization
+
+- Bumped the heuristic ledger implementation to `content_ledger_v2` without changing the JSON schema. ISO and month-name dates, plus unambiguous slash dates with four-digit years, normalize to ISO calendar values. Ambiguous slash dates such as `03/04/2026` are not assigned a locale and remain eligible for a review alert.
+- Added regression coverage for equivalent date formatting and for refusing to guess ambiguous numeric dates. The complete suite passes: 58 Python tests and 8 Rust tests; generated contracts, formatting, compilation, and diff checks pass.
+- The current pinned-model smoke completed in 6.31 seconds, with an NLI batch of 752 ms. The new `/Applications/Voicebench Preview 2026-12-05 Dates.app` launches with the on-device model ready and a valid ad-hoc signature. This smoke remains a single synthetic request and does not calibrate meaning safety.

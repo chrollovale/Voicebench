@@ -108,3 +108,9 @@
 - Implement the approved low-k pseudo-evidence rule in the Dossier. At k≤3, divide each independent sample into non-overlapping chunks of up to four sentences; each chunk contributes at most 0.25 effective observations and all chunks from one sample contribute at most 0.5. This records limited within-sample variation without treating chunks as independent samples.
 - Use the resulting fractional Beta(1,1) evidence for quirk intervals and observed rates. Cap low-k application at half the lower of the posterior mean and weighted observed rate. Duplicate sample texts remain one source cluster. At k≥4, quirk recurrence continues to count distinct source clusters, and a one-off remains suppressed.
 - These weights are initial dev settings from the Phase 3 spec, not calibrated policy. The fixed-rule/k-dependent/no-quirk ablation, human interval coverage, and interval sharpness study remain outstanding.
+
+## 2026-12-05 — Amendment 014: conservative date normalization
+
+- Normalize valid ISO and month-name dates to ISO calendar values before protected-span comparison; normalize slash-form dates only when the day/month order is unambiguous. Do not infer a locale for dates such as `03/04/2026`; retain the surface form so a possibly harmless format change can be flagged for review.
+- Version the heuristic ledger implementation as `content_ledger_v2`. The JSON structure remains unchanged, so the schema/API contract version does not change.
+- This reduces formatting-only alerts for common date representations but does not provide broad date understanding or semantic date equivalence. Extend only with audited, locale-aware cases.

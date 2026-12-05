@@ -11,6 +11,7 @@ import hashlib
 import re
 import unicodedata
 from collections import Counter
+from datetime import date, datetime
 from typing import Any
 
 
@@ -50,6 +51,50 @@ def _sha256(value: str) -> str:
     return hashlib.sha256(value.encode("utf-8")).hexdigest()
 
 
+def _normalize_date(value: str) -> str:
+    """Normalize recognized dates without guessing ambiguous numeric formats."""
+    compact = re.sub(r"\s+", " ", unicodedata.normalize("NFKC", value).strip())
+    formats = (
+        "%Y-%m-%d",
+        "%B %d, %Y",
+        "%b %d, %Y",
+        "%B %d %Y",
+        "%b %d %Y",
+    )
+    for fmt in formats:
+        try:
+            return datetime.strptime(compact, fmt).date().isoformat()
+        except ValueError:
+            continue
+
+    # A day and month without a year are safe to normalize across month names,
+    # but remain distinct from any year-qualified date.
+    for fmt in ("%B %d", "%b %d"):
+        try:
+            parsed = datetime.strptime(compact, fmt).date()
+            return f"--{parsed.month:02d}-{parsed.day:02d}"
+        except ValueError:
+            continue
+
+    slash_match = re.fullmatch(r"(\d{1,2})/(\d{1,2})/(\d{4})", compact)
+    if slash_match:
+        first, second, year = (int(part) for part in slash_match.groups())
+        if first > 12 and second <= 12:  # unambiguous day/month/year
+            try:
+                return date(year, second, first).isoformat()
+            except ValueError:
+                pass
+        elif second > 12 and first <= 12:  # unambiguous month/day/year
+            try:
+                return date(year, first, second).isoformat()
+            except ValueError:
+                pass
+
+    # For ambiguous or unsupported formats, retain a conservative normalized
+    # surface form. A possible mismatch is safer than assuming a locale.
+    return compact.casefold()
+
+
 def _normalize(kind: str, value: str) -> str:
     normalized = unicodedata.normalize("NFKC", value).strip()
     if kind == "url":
@@ -57,7 +102,7 @@ def _normalize(kind: str, value: str) -> str:
     if kind == "number":
         normalized = re.sub(r"(?<=\d),(?=\d)", "", normalized)
     if kind == "date":
-        normalized = re.sub(r"\s+", " ", normalized).casefold()
+        return _normalize_date(normalized)
     if kind in {"unit", "entity"}:
         normalized = normalized.casefold()
     return normalized

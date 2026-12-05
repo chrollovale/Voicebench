@@ -81,6 +81,26 @@ class ContentLedgerTests(unittest.TestCase):
         self.assertEqual(len(date_issues), 1)
         self.assertEqual(date_issues[0]["source_sentence"], 1)
 
+    def test_unambiguous_date_formatting_is_normalized_without_flagging(self):
+        pairs = [
+            ("The meeting is on 2026-12-05.", "The meeting is on December 5, 2026."),
+            ("The deadline is 13/02/2026.", "The deadline is February 13, 2026."),
+            ("The visit is on May 3.", "The visit is on May 03."),
+        ]
+        for source, rewrite in pairs:
+            with self.subTest(source=source, rewrite=rewrite):
+                self.assertEqual(
+                    check_protected_span_preservation(build_content_ledger(source), rewrite),
+                    [],
+                )
+
+    def test_ambiguous_numeric_date_is_not_guessed_as_a_locale(self):
+        findings = check_protected_span_preservation(
+            build_content_ledger("The meeting is on 03/04/2026."),
+            "The meeting is on March 4, 2026.",
+        )
+        self.assertTrue(any(issue["category"] == "Protected date missing or changed" for issue in findings))
+
 
 if __name__ == "__main__":
     unittest.main()
