@@ -9,6 +9,8 @@ from typing import Any
 
 import numpy as np
 
+from .evaluation_protocol import require_frozen_test_protocol
+
 
 ROOT = Path(__file__).resolve().parents[2]
 CONFIG = ROOT / "configs" / "tier0.json"
@@ -305,6 +307,8 @@ def evaluate(
     external_baseline: bool = False,
 ) -> dict[str, Any]:
     config = read_json(CONFIG)
+    if split == "test" and not (long_form or ai_source or external_baseline):
+        require_frozen_test_protocol(config)
     selection = read_json(SELECTION)
     if external_baseline:
         tasks = [task for task in selection["short_tasks"] if task["split"] == "dev"]

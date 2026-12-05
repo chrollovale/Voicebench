@@ -1,5 +1,24 @@
 {
   "run_name": "m0-tier0-baselines-v1",
+  "m0_human_acceptance_gates": {
+    "proposition_precision_min": 0.9,
+    "proposition_recall_min": 0.9,
+    "critical_meaning_errors_max": 0,
+    "precision_definition": "Micro supported rewrite propositions divided by all rewrite propositions, using independent human labels.",
+    "recall_definition": "Micro preserved source propositions divided by all source propositions, using independent human labels."
+  },
+  "evaluation_protocol": {
+    "status": "frozen",
+    "frozen_on": "2026-12-06",
+    "test_scoring_authorized": true,
+    "no_post_test_tuning": true,
+    "dataset_sha256": "d884916cdf8e35c921c99e5222934ad62e79ba2aeb96ec19799109b428d0db9b",
+    "selection_file_sha256": "b9e6120bb13c9ec7562a3be3d376833ca38bd95ca9ba8edf22730a5013bd792c",
+    "baseline_prompt_sha256": {
+      "A_zero_shot_one_line": "fd1bf867926c328889a277ab6ab9d3cd66611582f71c2c2a25588294689c3912",
+      "B_naive_few_shot": "e9cd37c86eed5c9e9670b584d4a571277cf188237a306dc57869fb4aa8cf76c1"
+    }
+  },
   "model_repo": "mlx-community/Qwen2.5-1.5B-Instruct-4bit",
   "model_revision": "8b403126fc14f14cfc99bb4cfa72ecbc129ea677",
   "dataset_repo": "tasksource/blog_authorship_corpus",
@@ -74,11 +93,13 @@
     "maximum_context_pairs": 128,
     "contradiction_review_threshold": 0.5,
     "entailment_review_threshold": 0.5,
-    "threshold_status": "provisional; rebaseline on human-audited dev data before test"
+    "threshold_status": "frozen for one M0 test evaluation on 2026-12-06; no post-test tuning"
   },
   "embedding_sentence_transformers_version": "6.3.0",
   "notes": [
-    "Thresholds remain provisional and must be rebased on dev after human audit, then frozen before test scoring.",
+    "M0 human-output acceptance gates: proposition micro precision >= 0.90, proposition micro recall >= 0.90, and zero critical meaning errors.",
+    "The audited development outputs currently miss the recall and zero-critical-error gates; the zero-error gate cannot be relaxed by dev tuning.",
+    "Evaluation thresholds, model/dataset revisions, seeds, temperature, top-p, and baseline prompt hashes are frozen for one held-out test run. Do not tune on test results.",
     "Zero critical meaning errors remains a hard gate.",
     "Blog Authorship Corpus is a short online-post proxy; report the separate >=800-word long-form stratum.",
     "Use 20 dev authors and 200 held-out test authors; profiles use up to 10 posts and two unseen references."

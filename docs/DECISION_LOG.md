@@ -172,3 +172,9 @@
 - Applying the protected-literal check to the same 32 human-reviewed M0 items would trigger source fallback on 9/32 candidates: 2/8 labeled critical, 7/23 labeled no critical error, and 0/1 uncertain.
 - “No critical error” does not establish that a literal change is harmless. This count is a same-sample diagnostic, not a false-fallback estimate or an independent evaluation. Explicit critical reviewer findings are not represented by this protected-literal-only count.
 - Keep the policy and all thresholds unchanged. Have a reviewer distinguish acceptable formatting equivalents from fact changes before using these counts to tune fallback behavior; keep the held-out test split locked.
+
+## 2026-12-06 — Amendment 021: freeze M0 gates and test protocol
+
+- After the 32-item human audit, set future human-output gates to micro proposition precision ≥0.90, micro proposition recall ≥0.90, and zero critical meaning errors. The observed development rates are 0.918/0.894 (writer-clustered 95% bootstrap intervals 0.854–0.958 and 0.836–0.932 across 20 writers); development misses recall and the hard zero-critical-error gate.
+- Freeze the existing NLI cutoffs: entailment 0.50, contradiction 0.50, lexical alignment 0.12, and contradiction alignment 0.65. The 0.65 entailment alternative improved source-preservation precision by 0.006, changed no recall, and improved combined F1 by less than 0.01 on this sample; retain 0.50. Keep all top-k/context limits, pinned model/dataset/evaluator revisions, prompt hashes, seeds, temperature, and top-p fixed as recorded in `configs/tier0.json`.
+- Authorize one M0 test-split evaluation. Add runtime guards that refuse held-out generation or scoring unless the protocol is frozen and explicitly authorizes test scoring. No post-test tuning is allowed; test results are descriptive and cannot satisfy the human critical-error gate.

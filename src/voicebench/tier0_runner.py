@@ -12,6 +12,8 @@ from huggingface_hub import snapshot_download
 from mlx_lm import generate, load
 from mlx_lm.sample_utils import make_sampler
 
+from .evaluation_protocol import require_frozen_test_protocol
+
 
 ROOT = Path(__file__).resolve().parents[2]
 CONFIG = ROOT / "configs" / "tier0.json"
@@ -80,6 +82,8 @@ def append(path: Path, record: dict[str, Any]) -> None:
 
 def run(split: str, long_form: bool = False) -> list[dict[str, Any]]:
     config = read_json(CONFIG)
+    if split == "test" and not long_form:
+        require_frozen_test_protocol(config)
     selection = read_json(SELECTION)
     tasks = selection["long_tasks"] if long_form else [t for t in selection["short_tasks"] if t["split"] == split]
     if not tasks:
