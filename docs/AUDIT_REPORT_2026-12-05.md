@@ -23,7 +23,7 @@ Scope: read the Phase 3 specification, decision log/amendments, UI brief/tokens,
 | Intensity dial | Three choices alter prompt instructions | PARTIAL | Not calibrated to style distance or a measured edit budget. |
 | Long-article handling | Token-bounded chunking and progress; Tier 0 long-form stratum | PARTIAL | No overlap, global ledger, coherence checks, cancellation/resume, or bounded total-call policy. |
 | Language/script/transliteration/code mixing | Language-agnostic schema stores script/transliteration/code-mixing fields | PARTIAL | Code-mixing is approved but pilot/engine behavior is not built. |
-| Consent scope | Scope modal, metadata-only local attestation, fictional/own/consented guard; UI says not verified proof | REAL (attestation only) | Attestation is not proof of ownership/permission. |
+| Consent scope | Scope modal, metadata-only local attestation, fictional/own/consented guard; cancel restores opening scope and clears pending attestation | REAL (attestation only) | Attestation is not proof of ownership/permission. |
 | Sample/source privacy | Content held in memory; traces and attestation records omit writing text; no telemetry | REAL (current app) | No encrypted profile persistence or crash-recovery review. |
 | Local API / contracts / typed errors | Versioned JSONL, JSON Schemas, generated Rust/Python types, bounded frames, typed errors; contract tests | REAL (current boundary) | Research and app engines still use separate implementation paths. |
 | Run IDs and trace | Content-free success/failure traces with seed/model/prompt/verifier/call metadata | REAL (current tracing) | No user-facing run report; timings are aggregate. |
@@ -83,11 +83,12 @@ Next in order: human-audited development calibration and a larger frozen red-tea
 
 ## Current validation and package
 
-- `cargo test --manifest-path app/Cargo.toml`: 8 passed. `PYTHONPATH=src .venv/bin/python -m unittest discover -s tests -v`: 58 passed.
+- `cargo test --manifest-path app/Cargo.toml`: 9 passed. `PYTHONPATH=src .venv/bin/python -m unittest discover -s tests -v`: 58 passed.
 - `cargo fmt --check`, generated contract `--check`, Python compilation, schema parsing, and `git diff --check`: passed.
 - Latest pinned-model worker smoke: 1 chunk, 3 model calls (rewrite, same-model review, one NLI batch), 2 verification calls, 20 output tokens, 6.31 seconds; NLI 752 ms. Output matched the synthetic input, no findings, UNVERIFIED; trace held no writing text.
 - Latest synthetic NLI diagnostic: 12/12 mutation classes flagged, 0/7 faithful examples flagged, 1.23 seconds after model load; gate remains NOT CALIBRATED.
 - Latest `/Applications/Voicebench Preview 2026-12-05 Dates.app` launched with the on-device model ready. Its fictional-voice scope and “not verified proof” disclosure were visible. A 10-word synthetic sample was added, copied with the app’s Copy action, and pasted with Command-V into a second sample editor; the text matched exactly. The test sample was removed, leaving zero samples, and no rewrite ran. The distinct bundle signature and `Info.plist` validation passed.
+- Latest `/Applications/Voicebench Preview 2026-12-05 Consent Fixed.app` has a distinct bundle ID and valid signature. In the live dialog, selecting Fictional, checking its attestation, and pressing Cancel returned to Own voice · not confirmed; the app remained at zero samples with no rewrite.
 
 ## Initial Phase A baseline (historical; pre-Phase B)
 

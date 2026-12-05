@@ -114,3 +114,9 @@
 - Normalize valid ISO and month-name dates to ISO calendar values before protected-span comparison; normalize slash-form dates only when the day/month order is unambiguous. Do not infer a locale for dates such as `03/04/2026`; retain the surface form so a possibly harmless format change can be flagged for review.
 - Version the heuristic ledger implementation as `content_ledger_v2`. The JSON structure remains unchanged, so the schema/API contract version does not change.
 - This reduces formatting-only alerts for common date representations but does not provide broad date understanding or semantic date equivalence. Extend only with audited, locale-aware cases.
+
+## 2026-12-05 — Amendment 015: canceling voice-scope confirmation
+
+- Snapshot the current scope when the confirmation dialog opens. Cancel, Escape, or outside dismissal restores that opening scope and clears both the pending attestation and local-recorded marker.
+- The header shows the selected scope with an explicit “not confirmed” state. The primary action is labeled “Confirm and continue”; the secondary action is “Cancel”.
+- This is an interaction-state safeguard. The attestation remains a user statement, not verified proof of ownership or permission.

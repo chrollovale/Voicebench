@@ -259,6 +259,7 @@ struct VoicebenchApp {
     new_sample_text: String,
     add_sample_open: bool,
     attestation_open: bool,
+    attestation_initial_scope: VoiceScope,
     attestation_recorded: bool,
     drop_message: Option<String>,
     example_loaded: bool,
@@ -307,6 +308,7 @@ impl VoicebenchApp {
             new_sample_text: String::new(),
             add_sample_open: false,
             attestation_open: true,
+            attestation_initial_scope: VoiceScope::Own,
             attestation_recorded: false,
             drop_message: None,
             example_loaded: false,
@@ -797,11 +799,24 @@ impl VoicebenchApp {
         self.meaning_check_stale = false;
         self.attested = false;
         self.attestation_recorded = false;
-        self.attestation_open = true;
+        self.open_attestation();
         self.example_loaded = false;
         self.rewrite_error = None;
         self.copy_message.clear();
         self.selected_section = StudioSection::Profile;
+        self.reset_stage_scroll = true;
+    }
+
+    fn open_attestation(&mut self) {
+        self.attestation_initial_scope = self.scope;
+        self.attestation_open = true;
+    }
+
+    fn cancel_attestation(&mut self) {
+        self.scope = self.attestation_initial_scope;
+        self.attested = false;
+        self.attestation_recorded = false;
+        self.attestation_open = false;
         self.reset_stage_scroll = true;
     }
 
@@ -839,7 +854,7 @@ impl VoicebenchApp {
         self.scope = VoiceScope::Fictional;
         self.attested = false;
         self.attestation_recorded = false;
-        self.attestation_open = true;
+        self.open_attestation();
         self.example_loaded = true;
         self.selected_section = StudioSection::Profile;
         self.reset_stage_scroll = true;
@@ -1101,7 +1116,7 @@ impl VoicebenchApp {
                     } else if self.attested {
                         format!("{} · confirmed", self.scope.short_label())
                     } else {
-                        "Scope not confirmed".to_owned()
+                        format!("{} · not confirmed", self.scope.short_label())
                     };
                     let pill = egui::Frame::new()
                         .fill(p.chrome)
@@ -1116,7 +1131,7 @@ impl VoicebenchApp {
                                     .color(p.ink_secondary),
                             );
                             if !self.attested && ui.small_button("Confirm").clicked() {
-                                self.attestation_open = true;
+                                self.open_attestation();
                             }
                         });
                     });
@@ -1892,7 +1907,9 @@ impl VoicebenchApp {
 
     fn draw_attestation_sheet(&mut self, ctx: &egui::Context) {
         let p = tokens::palette(self.dark_mode);
-        let previous_scope = self.scope;
+        let scope_before_frame = self.scope;
+        let mut cancel_requested = false;
+        let mut continue_requested = false;
         let modal =
             egui::Modal::new(egui::Id::NULL.with_salt(egui::IdSalt::new("voice-attestation")))
                 .frame(paper_panel(p, 22, 24))
@@ -1932,24 +1949,25 @@ impl VoicebenchApp {
                     );
                     ui.add_space(tokens::SPACE_5);
                     ui.horizontal(|ui| {
-                        if ui.add(subtle_button("Not now", p)).clicked() {
-                            self.attestation_open = false;
-                            self.reset_stage_scroll = true;
+                        if ui.add(subtle_button("Cancel", p)).clicked() {
+                            cancel_requested = true;
                         }
                         if ui
-                            .add_enabled(self.attested, primary_button("Continue to studio", p))
+                            .add_enabled(self.attested, primary_button("Confirm and continue", p))
                             .clicked()
                         {
-                            self.attestation_open = false;
-                            self.reset_stage_scroll = true;
+                            continue_requested = true;
                         }
                     });
                 });
-        if self.scope != previous_scope {
+        let scope_changed = self.scope != scope_before_frame;
+        if scope_changed {
             self.attested = false;
             self.attestation_recorded = false;
         }
-        if modal.should_close() {
+        if cancel_requested || (modal.should_close() && !continue_requested) {
+            self.cancel_attestation();
+        } else if continue_requested && !scope_changed {
             self.attestation_open = false;
             self.reset_stage_scroll = true;
         }
@@ -2787,6 +2805,28 @@ mod tests {
     }
 
     #[test]
+    fn cancelling_scope_confirmation_reverts_scope_and_clears_attestation() {
+        let mut app = test_app();
+        app.scope = VoiceScope::Own;
+        app.open_attestation();
+        app.scope = VoiceScope::Fictional;
+        app.attested = true;
+        app.attestation_recorded = true;
+
+        app.cancel_attestation();
+
+        assert!(app.scope == VoiceScope::Own);
+        assert!(!app.attested);
+        assert!(!app.attestation_recorded);
+        assert!(!app.attestation_open);
+        assert!(app.reset_stage_scroll);
+        assert_eq!(
+            app.readiness_reason(),
+            Some("Confirm the voice scope first")
+        );
+    }
+
+    #[test]
     fn independent_red_team_gate_is_required_for_verified_state() {
         let mut report = VerificationReport {
             schema_version: "1.0.0".to_owned(),
@@ -3008,6 +3048,7 @@ mod tests {
             new_sample_text: String::new(),
             add_sample_open: false,
             attestation_open: false,
+            attestation_initial_scope: VoiceScope::Fictional,
             attestation_recorded: true,
             drop_message: None,
             example_loaded: false,
