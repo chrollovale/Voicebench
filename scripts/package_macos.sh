@@ -4,7 +4,7 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 PROJECT_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
 APP_PROJECT="${PROJECT_ROOT}/app"
-APP_BUNDLE="${PROJECT_ROOT}/dist/Voicebench.app"
+APP_BUNDLE="${VOICEBENCH_APP_BUNDLE:-${PROJECT_ROOT}/dist/Voicebench.app}"
 
 PATH="${HOME}/.cargo/bin:${PATH}"
 export PATH

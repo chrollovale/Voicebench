@@ -59,6 +59,19 @@
   "candidate_reranker_model": "StyleDistance/styledistance",
   "candidate_reranker_revision": "b7df5f0b0480773c097ba3121d83ca32b71015ca",
   "candidate_reranker_license": "MIT",
+  "independent_meaning_verifier": {
+    "repo": "cross-encoder/nli-deberta-v3-base",
+    "revision": "6c749ce3425cd33b46d187e45b92bbf96ee12ec7",
+    "license_recorded": "Apache-2.0 (public model card)",
+    "batch_size": 16,
+    "pair_max_tokens": 512,
+    "candidate_top_k": 3,
+    "max_sentence_pairs": 384,
+    "minimum_alignment_score": 0.12,
+    "contradiction_review_threshold": 0.5,
+    "entailment_review_threshold": 0.5,
+    "threshold_status": "provisional; rebaseline on human-audited dev data before test"
+  },
   "embedding_sentence_transformers_version": "6.3.0",
   "notes": [
     "Thresholds remain provisional and must be rebased on dev after human audit, then frozen before test scoring.",

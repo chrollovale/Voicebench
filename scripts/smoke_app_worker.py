@@ -35,7 +35,18 @@ def main() -> int:
         )
         try:
             assert process.stdout is not None
-            ready = json.loads(process.stdout.readline())
+            startup_events = []
+            while True:
+                line = process.stdout.readline()
+                if not line:
+                    raise RuntimeError(f"Worker exited during startup: {startup_events}")
+                event = json.loads(line)
+                if event.get("type") == "ready":
+                    ready = event
+                    break
+                startup_events.append(event)
+                if event.get("type") == "worker_error":
+                    raise RuntimeError(f"Worker failed during startup: {event.get('message')}")
             if ready.get("type") != "ready" or not ready.get("local_only") or ready.get("api_version") != "1.0.0":
                 raise RuntimeError(f"Worker did not report local readiness: {ready}")
 
@@ -47,7 +58,7 @@ def main() -> int:
                 "scope": "Fictional voice",
                 "attested": True,
                 "intensity": "Light",
-                "minimal_edit": True,
+                "minimal_edit": False,
                 "profile_text": (
                     "The porch light clicked on before supper. I left the old chair by the window.\n"
                     "--- SAMPLE ---\n"
@@ -80,15 +91,32 @@ def main() -> int:
             status = response.get("output_status")
             if not isinstance(report, dict) or status not in {"FLAGGED", "UNVERIFIED"}:
                 raise RuntimeError("Worker returned a missing or falsely verified status.")
-            if report.get("status") != status or report.get("independent") is not False or report.get("red_team_gate_passed") is not False:
+            if (
+                report.get("status") != status
+                or report.get("independent") is not ready.get("independent_verifier_ready", False)
+                or report.get("red_team_gate_passed") is not False
+            ):
                 raise RuntimeError("Worker verification report does not truthfully describe its checks.")
-            if response.get("verification_call_count") != response.get("chunk_count"):
-                raise RuntimeError("Worker did not verify every generated section.")
+            if response.get("verification_call_count", 0) < response.get("chunk_count", 0):
+                raise RuntimeError("Worker did not run the same-model review for every generated section.")
             if response.get("model_call_count") != (
                 response.get("rewrite_call_count", 0)
                 + response.get("verification_call_count", 0)
             ):
                 raise RuntimeError("Worker model call accounting is inconsistent.")
+            nli_check = next(
+                (check for check in report.get("checks", []) if check.get("check_id") == "independent_meaning_verifier"),
+                None,
+            )
+            if not isinstance(nli_check, dict):
+                raise RuntimeError("Worker omitted the independent-verifier status check.")
+            if ready.get("independent_verifier_ready"):
+                if nli_check.get("status") not in {"passed", "flagged"}:
+                    raise RuntimeError("Worker reported an available NLI verifier without running it.")
+                if not report.get("verifier_version", "").endswith("+nli_v1"):
+                    raise RuntimeError("Worker report does not identify the NLI verifier version.")
+            elif nli_check.get("status") != "unavailable":
+                raise RuntimeError("Worker did not disclose that its independent verifier is unavailable.")
             attestation_file = Path(support_dir) / "consent_attestations.jsonl"
             attestation = json.loads(attestation_file.read_text(encoding="utf-8").strip())
             if attestation.get("scope") != "Fictional voice" or attestation.get("proof_verified") is not False:
@@ -113,13 +141,28 @@ def main() -> int:
             summary = {
                 "status": "passed",
                 "worker_ready": ready["type"],
+                "startup_stages": [event.get("stage") for event in startup_events if event.get("type") == "worker_status"],
                 "response_ok": response["ok"],
                 "chunk_count": response["chunk_count"],
                 "model_call_count": response["model_call_count"],
                 "rewrite_call_count": response["rewrite_call_count"],
                 "verification_call_count": response["verification_call_count"],
+                "independent_verifier_ready": ready.get("independent_verifier_ready", False),
+                "independent_verifier_status": nli_check.get("status"),
+                "independent_verifier_details": nli_check.get("details"),
                 "output_status": status,
                 "meaning_issue_count": len(report.get("issues", [])),
+                "issues": [
+                    {
+                        "severity": issue.get("severity"),
+                        "category": issue.get("category"),
+                        "source_evidence": issue.get("source_evidence"),
+                        "rewrite_evidence": issue.get("rewrite_evidence"),
+                        "explanation": issue.get("explanation"),
+                    }
+                    for issue in report.get("issues", [])
+                ],
+                "synthetic_rewrite": response["output"],
                 "output_token_count": response["output_token_count"],
                 "latency_seconds": response["latency_seconds"],
                 "cap_hit_count": response["cap_hit_count"],
@@ -134,12 +177,15 @@ def main() -> int:
         finally:
             if process.stdin:
                 process.stdin.close()
-            process.terminate()
             try:
                 process.wait(timeout=10)
             except subprocess.TimeoutExpired:
-                process.kill()
-                process.wait()
+                process.terminate()
+                try:
+                    process.wait(timeout=10)
+                except subprocess.TimeoutExpired:
+                    process.kill()
+                    process.wait()
 
 
 if __name__ == "__main__":

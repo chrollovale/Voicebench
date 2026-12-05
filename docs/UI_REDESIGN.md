@@ -49,7 +49,7 @@ The shipped app now uses a calm writing-studio direction: a warm paper canvas, r
 - The voice profile contains separate specimen cards with derived word and sentence counts and a rhythm display. It accepts up to ten pasted or dropped local `.txt` and `.md` files (1 MB each). Context tags are hidden because the engine does not consume context offsets.
 - The draft stage explains that the source supplies facts and meaning. The control dock names **Light / Standard / Full** prompt intensity and shows why rewrite is unavailable. Minimal-Edit is hidden until it has sentence-level checks and a measured contract.
 - Results can be edited, copied, or saved to a local `.txt` file. Rewrite, Changes, and Original views share the source snapshot used for that rewrite. Changes marks exact sentence matches and explicitly says it is a text comparison, not a meaning check.
-- Each generated section receives a same-model second-pass review plus deterministic literal checks. The result panel shows **FLAGGED** or **UNVERIFIED** and marks the result stale if the user edits it. This build cannot return **VERIFIED**.
+- Each generated section receives a same-model second pass, an independent local NLI review, and deterministic checks. The result panel discloses whether independent NLI is available, shows **FLAGGED** or **UNVERIFIED**, and marks the result stale if the user edits it. The NLI thresholds are not calibrated; this build cannot return **VERIFIED**.
 - Native text fields use the macOS system clipboard for copy and paste; each specimen card also has a **Copy** action for the complete sample text.
 - Long pasted samples scroll inside a bounded editor so the dialog's **Add sample** and **Cancel** actions stay visible.
 - First use asks whether samples are the user's own, explicitly consented, or fictional. Switching scope clears the previous checkbox. The interface says the attestation is a local record and not verified proof. Starting a new voice asks before clearing current work.
@@ -57,9 +57,9 @@ The shipped app now uses a calm writing-studio direction: a warm paper canvas, r
 
 ### Evidence and limits
 
-All sample metrics are computed from text in the app. No personality traits or Dossier are shown. The same-model review and literal checks are not independent or calibrated; edited output is marked as unchecked. The session-only edit-reason prompt was removed because it had no profile-learning effect. The local worker request uses a versioned generated contract.
+All sample metrics are computed from text in the app. No personality traits or Dossier are shown. The local NLI model is independent from generation but not calibrated; edited output is marked as unchecked. The session-only edit-reason prompt was removed because it had no profile-learning effect. The local worker request uses a versioned generated contract.
 
-The sentence comparison is exact normalized text matching; it does not measure proposition preservation. The same-model second pass and literal checks can flag discrepancies, but can miss entity, causal, and proposition-level errors. A local content-free trace records reproducibility metadata; it does not store sample, draft, rewrite, or excerpt text. The app has no profile persistence; closing the app ends the in-memory session. Drag and drop is supported for sample files, while source drafts can be pasted into the editor. A dropped-file preview is not currently used.
+The sentence comparison is exact normalized text matching; it does not measure proposition preservation. The NLI model and literal checks can flag discrepancies, but can miss distant paraphrases and cross-sentence or proposition-level errors. A local content-free trace records reproducibility metadata; it does not store sample, draft, rewrite, or excerpt text. The app has no profile persistence; closing the app ends the in-memory session. Drag and drop is supported for sample files, while source drafts can be pasted into the editor. A dropped-file preview is not currently used.
 
 ### Verification for the December 3 pass
 
@@ -69,6 +69,15 @@ The sentence comparison is exact normalized text matching; it does not measure p
 
 ### Latest verification — December 5, 2026
 
-- Rust: 8 tests passed. Python: 29 tests passed.
-- Pinned-model smoke: one chunk, two calls, 2.26 seconds; output UNVERIFIED; trace call/token counters matched the response and no user text was present.
+- Rust: 8 tests passed. Python: 38 tests passed.
+- Post-integration pinned-model smoke: one chunk, three model calls (rewrite, same-model review, one NLI inference batch), 20 output tokens, and 2.75 seconds. The NLI batch took 165 ms. Output remained UNVERIFIED; counters matched the response and the trace contained no source or output text.
+- Manual `/Applications/Voicebench Preview 2026-12-05.app` check: it launched with the local model ready. Pasting a 26-word fictional sample enabled Add sample; the sample Copy action followed by macOS Command-V reproduced the exact text in a second sample editor. The old installed app was left running and untouched.
 - Synthetic meaning probe v2: 12/12 mutation classes detected and 0/7 faithful examples flagged. The numeric targets are met on the tiny synthetic set, but the calibrated gate remains NOT CALIBRATED; see `EVALUATION_REPORT.md`.
+
+### Independent NLI addition — December 5, 2026
+
+- Added a pinned, local DeBERTa NLI model. The UI distinguishes an available independent verifier from the same-model fallback, and clean output still reads UNVERIFIED.
+- Synthetic NLI probe: 12/12 mutations flagged, 0/7 faithful paraphrases flagged; no calibration claim. See `EVALUATION_REPORT.md`.
+- The standalone diagnostic scored its 19-case suite in 2.26 seconds after model loading; latency varies with startup and batching. The independent smoke's one NLI batch took 165 ms. Neither is a latency percentile or a production-quality estimate.
+- An initial end-to-end run showed false contradiction alerts between unrelated sentences despite an exact-copy rewrite. A minimum alignment floor and an exact multi-sentence regression case now prevent those low-overlap pairs from producing NLI alerts.
+- First uncached startup may download an additional ~0.74 GB model checkpoint. The release bundle does not include it.

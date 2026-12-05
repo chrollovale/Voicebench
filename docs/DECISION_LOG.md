@@ -67,3 +67,18 @@
 - The Blog Authorship Corpus mirror declares Apache-2.0, while the original corpus page states non-commercial research use. Keep the corpus evaluation-only, do not redistribute text or train product models on it, and resolve the rights conflict before commercial use.
 - Keep Style-Embedding and STAR local/research-only because no license declaration was visible on their model cards at inspection. The app's Rust package declares MIT, but there is no top-level repository license; do not infer a repository-wide license.
 - The code-mixing pilot remains approved for after M2. No Phase G distribution or commercialization gate is closed by this inventory; a full dependency/SBOM review remains outstanding.
+
+## 2026-12-05 — Amendment 008: independent local NLI review
+
+- Add `cross-encoder/nli-deberta-v3-base@6c749ce3425cd33b46d187e45b92bbf96ee12ec7` as a local, independent review signal. Its public model card declares Apache-2.0. The app scores candidate sentence alignments in both entailment directions, alongside the existing Qwen self-review and deterministic guard.
+- Start with provisional contradiction and entailment review cutoffs of 0.5. These are engineering probe settings, not calibrated proposition P/R thresholds. Rebaseline on the human-audited development sample and freeze before any test scoring.
+- The current synthetic probe flags 12/12 mutations and 0/7 faithful paraphrases in 3.36 seconds including cached model load on CPU. Keep the gate NOT CALIBRATED; all clean results remain UNVERIFIED, no issue is automatically called critical, and the locked test set remains untouched.
+- Count each local NLI forward batch in the existing model and verification call totals. Record the NLI checkpoint in content-free `verifier_versions`; no NLI text or excerpts are written to the run trace.
+- First uncached app startup may download the additional model weights. Keep inference local and do not bundle the evaluation checkpoint in the app archive until the release-rights review is complete.
+
+## 2026-12-05 — Amendment 009: prevent NLI alerts on unrelated sentence pairs
+
+- A real local-worker smoke exposed high contradiction scores for unrelated cross-sentence pairs even when output text exactly equaled the source. This was a retrieval/alignment defect, not evidence of a meaning change.
+- Ignore low-overlap pairs for contradiction and entailment scoring using a provisional 0.12 lexical-alignment floor. If no pair meets the floor, emit a cautious possible omission/addition alert and disclose that a distant paraphrase could trigger it.
+- Add a multi-sentence exact-copy regression. The 19-case synthetic probe remains 12/12 mutations detected and 0/7 faithful cases flagged. Latest one-request worker smoke: 3 calls total (1 rewrite, 1 same-model review, 1 NLI batch), 2.75 seconds, 165 ms for NLI, 20 output tokens, UNVERIFIED, trace content-free.
+- Keep the operating cutoffs provisional. This smoke and tiny synthetic probe do not replace human calibration or unlock VERIFIED.

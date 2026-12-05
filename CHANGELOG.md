@@ -8,6 +8,8 @@
 - Hid context, edit-learning, and Minimal-Edit controls that were not connected to engine behavior.
 - Added synthetic mutation diagnostics, regression tests, and architecture/security/privacy/evaluation documentation.
 - Added a pinned model/dataset rights matrix and prepared release decisions without selecting a repository license, product name strategy, or hosted-service scope.
-- Validation: 8 Rust tests and 29 Python tests pass; latest pinned-model smoke completed one chunk/two calls in 2.26 seconds and returned UNVERIFIED. The synthetic probe detects 12/12 mutation classes and flags 0/7 faithful examples, but its calibrated gate remains false.
+- Added an independent local DeBERTa NLI verifier with bidirectional sentence-pair checks, provisional alert thresholds, explicit unavailable handling, privacy-safe model-version tracing, and honest uncalibrated UI disclosure.
+- Added a minimum lexical-alignment floor so low-overlap sentence pairs cannot be treated as contradictions; unmatched sentences still receive cautious omission/addition review signals.
+- Validation: 8 Rust tests and 38 Python tests pass; the post-integration pinned-model smoke completed one chunk with three model calls (rewrite, same-model review, one NLI batch) in 2.75 seconds and returned UNVERIFIED. Its NLI batch took 165 ms. The synthetic NLI probe flags 12/12 mutation cases and 0/7 faithful examples, but its calibrated gate remains false.
 
 This entry is an engineering change record, not a release announcement. The app remains an experimental workspace-relative build.

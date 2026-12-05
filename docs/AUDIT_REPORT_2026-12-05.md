@@ -120,11 +120,25 @@ The matrix above and defect register are the Phase A starting state. Phase B cha
 
 Open major work remains: independent calibrated NLI, proposition ledger and coverage, entity/date/causal checks, sentence alignment, critical-error repair, long-document global coherence/cancel/resume, actual Minimal-Edit enforcement, multi-candidate retrieval/reranking, Dossier extraction/versioning, learning loop, offline distributable install, signing/notarization/updater, CI, encryption, and a clean-Mac end-to-end release run. Phase B therefore improves honesty and boundaries but does not meet the full definition of done.
 
-### Current validation
+### Validation at the Phase B checkpoint
 
 - `cargo test --manifest-path app/Cargo.toml`: 8 passed, 0 failed.
-- `PYTHONPATH=src .venv/bin/python -m unittest discover -s tests -v`: 29 passed, 0 failed.
+- At that checkpoint, `PYTHONPATH=src .venv/bin/python -m unittest discover -s tests -v`: 29 passed, 0 failed. The current suite has 38 tests; see the Phase C follow-up below.
 - Generated contract check and `cargo fmt --check`: passed after formatting.
-- Pinned-model smoke: passed; 1 chunk, 1 rewrite call, 1 same-model review call, 2.26 seconds, output UNVERIFIED; trace seed/call/token counters matched the response and no sample/source/output text was present.
+- At that checkpoint, the pinned-model smoke used 1 rewrite and 1 same-model review call in 2.26 seconds and returned UNVERIFIED. The current post-NLI smoke has three calls; see the Phase C follow-up below.
 - Synthetic meaning-guard v2 probe: 12/12 mutation classes detected; 0/7 faithful paraphrases flagged; synthetic numeric targets met, but gate remains NOT CALIBRATED.
 - Locked Tier 0 test set, threshold values, source corpus, and evaluator checkpoints were not changed or opened by this Phase B work.
+
+## Phase C progress — independent meaning-review signal
+
+- Added a separate local `cross-encoder/nli-deberta-v3-base` model pinned to revision `6c749ce3425cd33b46d187e45b92bbf96ee12ec7`. It is loaded as an optional verifier, distinct from Qwen generation, with bounded local sentence-pair retrieval and entailment scoring in both directions.
+- The UI now discloses independent NLI availability. Run traces include its pinned model version and count its inference batches; traces still contain no user text or evidence excerpts. If the NLI checkpoint cannot be loaded, rewriting falls back to the same-model/literal review and remains UNVERIFIED.
+- The standalone synthetic NLI probe reports 12/12 mutation classes flagged and 0/7 faithful examples flagged (2.26 seconds to score after model loading on the latest run). This is not a human-calibrated gate; the independent check can flag review signals but cannot produce VERIFIED.
+- Remaining P0 verifier work: human audit, proposition-level coverage/precision and recall calibration, larger red-team set with ≥0.95 critical-class recall and ≤0.05 false flags, zero-critical-error evaluation, robust cross-sentence alignment, and targeted repair. Do not open the locked test set before the human audit and dated threshold freeze.
+
+### 2026-12-05 follow-up — alignment false-positive regression
+
+- A full pinned-model worker smoke found two high-confidence NLI contradiction alerts between unrelated sentences even though the rewrite exactly matched the source. The candidate retriever had sent low-overlap pairs to contradiction scoring.
+- Added a provisional 0.12 lexical-alignment floor: unrelated pairs are excluded from contradiction scoring, while low-overlap source/output sentences receive cautious possible omission/addition review signals. Added a regression test for the exact multi-sentence copy and verified it against the real checkpoint.
+- Current validation: 8 Rust tests and 38 Python tests pass; format, contract generation, schema JSON, and diff checks pass. The latest worker smoke used three calls (rewrite, same-model review, one independent NLI batch), took 2.75 seconds, and returned UNVERIFIED; its 165 ms NLI batch completed without flags. Trace counters matched the response and no source or output text appeared in the trace.
+- The 19-case synthetic NLI probe still flags 12/12 injected mutations and 0/7 faithful rewrites (2.26 seconds for scoring after model load). This remains uncalibrated. Do not treat the alignment floor as a validated operating threshold or open the locked test set.

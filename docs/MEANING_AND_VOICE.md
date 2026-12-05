@@ -2,11 +2,13 @@
 
 ## Meaning in the current app
 
-For each generated section, the app asks the same pinned local language model to compare source and rewrite. Deterministic checks compare URLs, numbers, number/unit pairs, quoted text, code, negation words, modal markers, and quantifier words. A reported difference yields **FLAGGED**. A clean or unavailable self-review yields **UNVERIFIED** because the reviewer is not independent or calibrated.
+For each generated section, the app runs a second-pass review with the pinned Qwen model and an independent local DeBERTa NLI classifier. The NLI verifier retrieves up to three likely sentence matches per source/rewrite sentence, scores both entailment directions, and checks for possible omissions, unsupported additions, and contradictions. Deterministic checks compare URLs, numbers/units, entity-like spans, quoted text, code, negation, modality, quantifiers, simple causal changes, and sentence additions/omissions.
 
-This is a review aid, not a guarantee. The current checks do not reliably detect entity substitutions, changed dates in every format, causal reversals, omitted propositions, invented claims, changed attribution, or all paraphrased changes. They can also flag a faithful rewrite when literal wording changes. Always compare the rewrite with the source before using it.
+The NLI model and review cutoffs are not calibrated on human-labeled Voicebench rewrites. Alerts are review signals, not critical-error judgments. Low-overlap sentence pairs are not treated as contradictions; sentences with no plausible lexical match instead receive cautious possible-omission/addition alerts. A reported difference yields **FLAGGED**; a clean or unavailable result remains **UNVERIFIED**. The app cannot report **VERIFIED** until an independent verifier has passed a frozen, human-calibrated red-team gate with zero critical errors.
 
-The app will not call an output **VERIFIED** until an independent verifier has passed a frozen red-team suite and the report contains the required evidence. The current synthetic probe is below its proposed targets.
+This is a review aid, not a guarantee. Sentence matching uses lexical retrieval to bound NLI work, so distant paraphrases, cross-sentence relations, changed dates in unfamiliar formats, attribution changes, or omitted/invented propositions may be missed. The provisional cutoffs can also flag a faithful rewrite. Always compare the rewrite with the source before using it.
+
+The app will not call an output **VERIFIED** until an independent verifier has passed a frozen red-team suite, the human audit sets and freezes thresholds, and the report contains the required evidence. The current synthetic probes meet numeric targets on only 12 mutation classes and 7 faithful examples, which is too small for calibration.
 
 ## Voice in the current app
 

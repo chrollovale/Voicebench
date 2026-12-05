@@ -28,6 +28,7 @@ from .contracts import (
     RunTrace,
 )
 from .meaning_guard import deterministic_meaning_checks, output_status_for_checks
+from .nli_verifier import LocalNliVerifier, VERIFIER_VERSION
 from .storage_migrations import migrate_trace_store
 
 
@@ -397,6 +398,7 @@ def generate_rewrite(
     support_dir: Path | None = None,
     run_id: str | None = None,
     run_context: dict[str, Any] | None = None,
+    independent_verifier: Any | None = None,
 ) -> dict[str, Any]:
     started = time.perf_counter()
     context = run_context if run_context is not None else {}
@@ -430,6 +432,7 @@ def generate_rewrite(
     record_attestation(scope, len(samples), support_dir=support_dir)
     outputs: list[str] = []
     verification_results: list[dict[str, Any]] = []
+    independent_verification_results: list[dict[str, Any]] = []
     deterministic_issues: list[dict[str, Any]] = []
     cap_hit_count = 0
     prompt_token_total = 0
@@ -480,6 +483,30 @@ def generate_rewrite(
         context["latency_seconds"] = round(time.perf_counter() - started, 2)
         deterministic_findings = deterministic_meaning_checks(chunk, output)
         deterministic_issues.extend({"section": index, **issue} for issue in deterministic_findings)
+        if independent_verifier is None:
+            independent_check = {
+                "status": "unavailable",
+                "summary": "The independent local NLI verifier is not available.",
+                "issues": [],
+                "pair_count": 0,
+                "call_count": 0,
+                "latency_ms": 0,
+            }
+        else:
+            try:
+                independent_check = independent_verifier.verify(chunk, output)
+            except Exception:
+                independent_check = {
+                    "status": "unavailable",
+                    "summary": "The independent local NLI verifier could not complete.",
+                    "issues": [],
+                    "pair_count": 0,
+                    "call_count": 0,
+                    "latency_ms": 0,
+                }
+        context["model_call_count"] += independent_check["call_count"]
+        context["verification_call_count"] += independent_check["call_count"]
+        independent_verification_results.append({"section": index, **independent_check})
         verification_results.append({"section": index, **check})
 
     output_text = "\n\n".join(outputs).strip()
@@ -488,8 +515,17 @@ def generate_rewrite(
         for result in verification_results
         for issue in result["issues"]
     ]
-    verification_issues = model_issues + deterministic_issues
+    independent_issues = [
+        {"section": result["section"], **issue}
+        for result in independent_verification_results
+        for issue in result["issues"]
+    ]
+    verification_issues = model_issues + independent_issues + deterministic_issues
     unavailable_sections = sum(result["status"] == "unavailable" for result in verification_results)
+    unavailable_independent_sections = sum(
+        result["status"] == "unavailable" for result in independent_verification_results
+    )
+    independent_available = independent_verifier is not None and unavailable_independent_sections == 0
     model_statuses = [result["status"] for result in verification_results]
     model_status = "review" if "review" in model_statuses else ("unavailable" if unavailable_sections else "passed")
     output_status = output_status_for_checks(model_status, verification_issues)
@@ -501,22 +537,43 @@ def generate_rewrite(
     elif unavailable_sections:
         meaning_summary = (
             f"The same-model review could not complete for {unavailable_sections} of {len(chunks)} section(s). "
-            "No independent calibrated verifier is available. This output is UNVERIFIED."
+            + (
+                "The independent NLI model is also unavailable. This output is UNVERIFIED."
+                if not independent_available
+                else "The independent NLI model ran but is not calibrated. This output is UNVERIFIED."
+            )
+        )
+    elif unavailable_independent_sections:
+        meaning_summary = (
+            f"The independent NLI verifier could not complete for {unavailable_independent_sections} of {len(chunks)} section(s). "
+            "The same-model review is not independent; this output is UNVERIFIED."
         )
     else:
         meaning_summary = (
-            f"The local checks ran across {len(chunks)} section(s), but the semantic review uses the same model "
-            "and is not calibrated. This output is UNVERIFIED; review it manually."
+            f"The independent NLI model and local checks ran across {len(chunks)} section(s), "
+            "but the verifier has not been calibrated on human-reviewed rewrites. This output is UNVERIFIED; review it manually."
         )
+    nli_call_count = sum(result["call_count"] for result in independent_verification_results)
+    nli_pair_count = sum(result["pair_count"] for result in independent_verification_results)
+    nli_latency_ms = sum(result["latency_ms"] for result in independent_verification_results)
+    nli_status = (
+        "unavailable"
+        if unavailable_independent_sections
+        else ("flagged" if independent_issues else "passed")
+    )
     verification_report = {
         "schema_version": SCHEMA_VERSION,
         "run_id": run_id,
         "candidate_id": f"{run_id}:candidate-1",
         "status": output_status,
         "summary": meaning_summary,
-        "verifier": "same pinned generation model plus deterministic literal checks",
-        "verifier_version": f"{MEANING_PROMPT_VERSION}+{MEANING_GUARD_VERSION}",
-        "independent": False,
+        "verifier": (
+            "same-model review + independent local NLI + deterministic checks"
+            if independent_available
+            else "same-model review + deterministic checks; independent NLI unavailable"
+        ),
+        "verifier_version": f"{MEANING_PROMPT_VERSION}+{MEANING_GUARD_VERSION}+nli_v1",
+        "independent": independent_available,
         "red_team_gate_passed": False,
         "section_count": len(chunks),
         "checks": [
@@ -524,6 +581,17 @@ def generate_rewrite(
                 "check_id": "same_model_review",
                 "status": "unavailable" if unavailable_sections else ("flagged" if model_status == "review" else "passed"),
                 "version": MEANING_PROMPT_VERSION,
+            },
+            {
+                "check_id": "independent_meaning_verifier",
+                "status": nli_status,
+                "version": VERIFIER_VERSION,
+                "details": (
+                    f"Scored {nli_pair_count} candidate sentence pairs in {nli_call_count} local inference batches "
+                    f"({nli_latency_ms} ms); contradiction alert ≥{getattr(independent_verifier, 'contradiction_threshold', 0.5):.2f}, "
+                    f"entailment review <{getattr(independent_verifier, 'entailment_threshold', 0.5):.2f}. "
+                    "These provisional cutoffs are not human-calibrated."
+                ),
             },
             {
                 "check_id": "deterministic_meaning_guard",
@@ -576,7 +644,7 @@ def generate_rewrite(
         "top_p": result["top_p"],
         "seed": seed_base,
         "prompt_versions": [REWRITE_PROMPT_VERSION],
-        "verifier_versions": [MEANING_PROMPT_VERSION, MEANING_GUARD_VERSION],
+        "verifier_versions": [MEANING_PROMPT_VERSION, MEANING_GUARD_VERSION, VERIFIER_VERSION],
         "source_word_count": len(re.findall(r"\b[\w’'-]+\b", source, flags=re.UNICODE)),
         "profile_sample_count": len(samples),
         "chunk_count": len(chunks),
@@ -607,6 +675,12 @@ def load_local_model() -> tuple[Any, Any, Any]:
     )
     sampler = make_sampler(temp=config["temperature"], top_p=config["top_p"])
     return model, tokenizer, sampler
+
+
+def load_independent_verifier() -> LocalNliVerifier:
+    """Load the separate NLI model without making it a generation dependency."""
+    config = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
+    return LocalNliVerifier.from_pretrained(HF_CACHE, config["independent_meaning_verifier"])
 
 
 def _error_response(error: Exception, request: Any, run_id: str) -> dict[str, Any]:
@@ -672,7 +746,7 @@ def _write_failure_trace(
         "top_p": 0.9,
         "seed": context.get("seed"),
         "prompt_versions": [REWRITE_PROMPT_VERSION],
-        "verifier_versions": [MEANING_PROMPT_VERSION, MEANING_GUARD_VERSION],
+        "verifier_versions": [MEANING_PROMPT_VERSION, MEANING_GUARD_VERSION, VERIFIER_VERSION],
         "source_word_count": len(re.findall(r"\b[\w’'-]+\b", source, flags=re.UNICODE)) if isinstance(source, str) else 0,
         "profile_sample_count": len(samples),
         "chunk_count": context.get("chunk_count", 0),
@@ -689,6 +763,11 @@ def _write_failure_trace(
 
 
 def main() -> None:
+    emit({
+        "type": "worker_status",
+        "stage": "loading_models",
+        "message": "Loading the pinned local rewrite model…",
+    })
     try:
         model, tokenizer, sampler = load_local_model()
     except Exception:  # report a plain-language failure to the waiting native shell
@@ -702,11 +781,23 @@ def main() -> None:
         return
 
     emit({
+        "type": "worker_status",
+        "stage": "loading_meaning_verifier",
+        "message": "Loading the independent local meaning verifier; first setup may download its model weights…",
+    })
+    try:
+        independent_verifier = load_independent_verifier()
+    except Exception:
+        independent_verifier = None
+
+    emit({
         "type": "ready",
         "schema_version": SCHEMA_VERSION,
         "api_version": API_VERSION,
         "model_repo": "mlx-community/Qwen2.5-1.5B-Instruct-4bit",
         "model_revision": "8b403126fc14f14cfc99bb4cfa72ecbc129ea677",
+        "independent_verifier_ready": independent_verifier is not None,
+        "independent_verifier": VERIFIER_VERSION if independent_verifier is not None else None,
         "local_only": True,
     })
     while True:
@@ -734,7 +825,8 @@ def main() -> None:
             if request.get("type") != "rewrite":
                 raise ValueError("Unsupported worker request.")
             response = generate_rewrite(
-                request, model, tokenizer, sampler, run_id=run_id, run_context=run_context
+                request, model, tokenizer, sampler, run_id=run_id, run_context=run_context,
+                independent_verifier=independent_verifier,
             )
             emit(response)
         except Exception as error:

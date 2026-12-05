@@ -404,10 +404,24 @@ impl VoicebenchApp {
                 .and_then(Value::as_str)
                 .unwrap_or_default();
             match kind {
+                "worker_status" => {
+                    if let Some(message) = event.get("message").and_then(Value::as_str) {
+                        self.status = message.to_owned();
+                    }
+                }
                 "ready" => {
                     if event.get("api_version").and_then(Value::as_str) == Some(API_VERSION) {
                         self.model_ready = true;
-                        self.status = "Local model ready".to_owned();
+                        self.status = if event
+                            .get("independent_verifier_ready")
+                            .and_then(Value::as_bool)
+                            .unwrap_or(false)
+                        {
+                            "Local models ready"
+                        } else {
+                            "Local rewrite ready · independent verifier unavailable"
+                        }
+                        .to_owned();
                     } else {
                         self.model_ready = false;
                         self.worker_error = Some(
@@ -1747,6 +1761,12 @@ impl VoicebenchApp {
     }
 
     fn draw_meaning_check(&self, ui: &mut egui::Ui, p: tokens::Palette) {
+        let independent = self
+            .meaning_check
+            .as_ref()
+            .and_then(|check| check.get("independent"))
+            .and_then(Value::as_bool)
+            .unwrap_or(false);
         let status = self
             .meaning_check
             .as_ref()
@@ -1771,7 +1791,11 @@ impl VoicebenchApp {
                 ui.horizontal(|ui| {
                     ui.label(egui::RichText::new(label).size(13.0).strong().color(color));
                     ui.label(
-                        egui::RichText::new("Meaning review · local checks")
+                        egui::RichText::new(if independent {
+                            "Meaning review · independent NLI + local checks"
+                        } else {
+                            "Meaning review · local checks"
+                        })
                             .size(12.0)
                             .color(p.ink_secondary),
                     );
@@ -1830,9 +1854,11 @@ impl VoicebenchApp {
                             });
                     }
                     ui.label(
-                        egui::RichText::new(
-                            "The second-pass model review is not independent. A clean self-check does not verify meaning; review every fact, name, number, and qualification.",
-                        )
+                        egui::RichText::new(if independent {
+                            "Independent NLI is available but not calibrated on human-reviewed rewrites. A clean report is not verification; check every fact, name, number, and qualification."
+                        } else {
+                            "The second-pass model review is not independent. A clean self-check does not verify meaning; review every fact, name, number, and qualification."
+                        })
                         .size(11.0)
                         .color(p.ink_secondary),
                     );

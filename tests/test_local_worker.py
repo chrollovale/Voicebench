@@ -189,7 +189,7 @@ class LocalWorkerTests(unittest.TestCase):
             self.assertEqual(response["verification_report"]["candidate_id"], "run-test:candidate-1")
             self.assertEqual(
                 response["verification_report"]["verifier_version"],
-                "meaning_check_v1+deterministic_meaning_guard_v2",
+                "meaning_check_v1+deterministic_meaning_guard_v2+nli_v1",
             )
             self.assertFalse(response["verification_report"]["independent"])
             self.assertFalse(response["verification_report"]["red_team_gate_passed"])
@@ -200,6 +200,68 @@ class LocalWorkerTests(unittest.TestCase):
             self.assertFalse(trace["contains_user_text"])
             self.assertNotIn(request["source_text"], json.dumps(trace))
             self.assertNotIn(response["output"], json.dumps(trace))
+
+    def test_independent_nli_review_is_counted_but_never_opens_verified_gate(self) -> None:
+        class FakeVerifier:
+            contradiction_threshold = 0.5
+            entailment_threshold = 0.5
+
+            def verify(self, source, rewrite):
+                return {
+                    "status": "review",
+                    "summary": "Uncalibrated review signal.",
+                    "issues": [{
+                        "severity": "major",
+                        "category": "Possible contradiction",
+                        "source_evidence": source,
+                        "rewrite_evidence": rewrite,
+                        "explanation": "Review the possible difference.",
+                    }],
+                    "pair_count": 3,
+                    "call_count": 1,
+                    "latency_ms": 12,
+                }
+
+        request = {
+            "schema_version": "1.0.0",
+            "api_version": "1.0.0",
+            "type": "rewrite",
+            "request_id": 94,
+            "scope": "Fictional voice",
+            "attested": True,
+            "intensity": "Light",
+            "minimal_edit": False,
+            "profile_text": "First sample.\n--- SAMPLE ---\nSecond sample.\n--- SAMPLE ---\nThird sample.",
+            "source_text": "The room is quiet.",
+        }
+        with tempfile.TemporaryDirectory() as temp_dir:
+            with (
+                patch("voicebench.local_worker.generate", side_effect=["The room is silent.", '{"status":"pass","issues":[]}']),
+                patch("voicebench.local_worker.make_sampler", return_value=object()),
+                patch("voicebench.local_worker.mx.random.seed"),
+            ):
+                response = generate_rewrite(
+                    request,
+                    object(),
+                    WordTokenizer(),
+                    object(),
+                    progress=lambda _: None,
+                    support_dir=Path(temp_dir),
+                    run_id="run-nli",
+                    independent_verifier=FakeVerifier(),
+                )
+            self.assertEqual(response["output_status"], "FLAGGED")
+            self.assertEqual(response["model_call_count"], 3)
+            self.assertEqual(response["verification_call_count"], 2)
+            report = response["verification_report"]
+            self.assertTrue(report["independent"])
+            self.assertFalse(report["red_team_gate_passed"])
+            self.assertEqual(report["status"], "FLAGGED")
+            nli_check = next(check for check in report["checks"] if check["check_id"] == "independent_meaning_verifier")
+            self.assertEqual(nli_check["status"], "flagged")
+            trace = json.loads((Path(temp_dir) / "run_traces.jsonl").read_text(encoding="utf-8").strip())
+            self.assertEqual(trace["model_call_count"], 3)
+            self.assertIn("cross-encoder/nli-deberta-v3-base@", trace["verifier_versions"][-1])
 
     def test_generate_rewrite_with_unavailable_self_check_is_never_verified(self) -> None:
         request = {

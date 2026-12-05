@@ -12,14 +12,16 @@ The locked 200-writer test set has not been scored. The blinded packet exists, b
 
 ## Meaning-check diagnostic
 
-The current deterministic meaning-guard probe detects 12/12 injected mutation classes (1.0 recall) and flags 0/7 faithful paraphrases (0.0 false-flag rate), meeting the proposed numeric targets on this synthetic set only. The entity, cause/effect, omitted-claim, and added-claim checks are shallow lexical heuristics. Seven faithful examples are too few and synthetic for calibration; there is no independent verifier or human audit. The product red-team gate remains **NOT CALIBRATED** and this result does not establish meaning preservation.
+The deterministic meaning-guard probe detects 12/12 injected mutation classes (1.0 recall) and flags 0/7 faithful paraphrases (0.0 false-flag rate) on its synthetic set only. Its entity, cause/effect, omitted-claim, and added-claim checks remain shallow heuristics.
+
+On 2026-12-05, the app gained an independent local NLI signal using `cross-encoder/nli-deberta-v3-base@6c749ce3425cd33b46d187e45b92bbf96ee12ec7`. The model is pinned under an Apache-2.0 model-card declaration. With provisional 0.5 entailment/contradiction review cutoffs and a 0.12 lexical-alignment floor, the bidirectional sentence-alignment probe flagged 12/12 mutation cases and 0/7 faithful paraphrases. The latest run scored the 19-case probe in 2.26 seconds after model loading; one pinned-model worker smoke used one NLI batch in 165 ms and completed in 2.75 seconds total. An earlier smoke revealed false contradiction alerts between unrelated sentence pairs even when the rewrite copied the source exactly; the alignment-floor regression now passes on that case. These numbers are descriptive only: 19 short synthetic pairs cannot calibrate the model, estimate production false flags, or pass the product red-team gate. The app remains **UNVERIFIED** on clean outputs, and **VERIFIED** stays unreachable.
 
 Model-produced “possible” findings are represented as `major` in the shared result schema so the app can display and retain them. This is a provisional review severity mapping, not calibrated confidence or a measured harm level.
 
 ## App end-to-end smoke
 
-On 2026-12-05, the latest pinned local worker smoke completed a fictional-voice rewrite: 1 source chunk, 1 rewrite call, 1 same-model review call, 20 output tokens, 2.26 seconds reported latency, no output-cap hit. The result was **UNVERIFIED**, with zero reported issues. Trace seed/call/token counters matched the response; the temporary trace contained no sample, source, or generated text. This is one synthetic request, not a performance distribution or accuracy evaluation.
+The post-integration worker smoke used one synthetic fictional-voice request. It completed one source chunk with 1 rewrite call, 1 same-model review call, and 1 independent NLI inference batch (3 model calls total, 2 verification calls), emitted 20 output tokens, and took 2.75 seconds. The response remained **UNVERIFIED**; the trace counters matched and the trace contained no source or output text. The NLI batch took 165 ms. This is one request, not a performance distribution or accuracy evaluation.
 
 ## Limits
 
-No proposition-level human audit, calibrated NLI result, independent verifier result, zero-critical-error study, app voice-fidelity score, p95 app latency study, or source-type unchanged-sentence fraction has been measured. Public short-blog results are a proxy for long nonfiction and are not product user results.
+No proposition-level human audit, calibrated NLI result, zero-critical-error study, app voice-fidelity score, p95 app latency study, or source-type unchanged-sentence fraction has been measured. Public short-blog results are a proxy for long nonfiction and are not product user results.
