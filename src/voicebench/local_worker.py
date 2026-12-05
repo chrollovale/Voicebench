@@ -1306,10 +1306,11 @@ def generate_rewrite(
         threshold_text = ", ".join(f"{threshold:.2f}" for threshold in thresholds)
         sentence_coverage_details = (
             f"Uncalibrated sentence proxy: {source_sentence_covered}/{source_sentence_total} "
-            f"source sentence candidates had an aligned rewrite at the entailment cutoff "
+            f"source sentence candidates had an aligned rewrite or adjacent rewrite context at the entailment cutoff "
             f"({threshold_text}); {rewrite_sentence_supported}/{rewrite_sentence_total} rewrite "
-            "sentence candidates had an aligned source. This 1:1 lexical retrieval measure is "
-            "not atomic proposition precision/recall and can undercount valid split/merged claims."
+            "sentence candidates had an aligned source or adjacent source context. Bounded context "
+            "checks can recover some split/merged claims, but these sentence ratios are not atomic "
+            "proposition precision/recall and remain uncalibrated."
         )
     else:
         sentence_coverage_details = (
@@ -1327,7 +1328,7 @@ def generate_rewrite(
             "status": nli_status,
             "version": VERIFIER_VERSION,
             "details": (
-                f"Scored {nli_pair_count} candidate sentence pairs in {nli_call_count} local inference batches "
+                f"Scored {nli_pair_count} sentence/context pairs in {nli_call_count} local inference batches "
                 f"({nli_latency_ms} ms); contradiction alert ≥{getattr(independent_verifier, 'contradiction_threshold', 0.5):.2f} "
                 f"only at content alignment ≥{getattr(independent_verifier, 'min_contradiction_alignment_score', 0.65):.2f}, "
                 f"entailment review <{getattr(independent_verifier, 'entailment_threshold', 0.5):.2f}. "

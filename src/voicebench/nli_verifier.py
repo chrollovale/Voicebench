@@ -26,6 +26,9 @@ BATCH_SIZE = 16
 CANDIDATES_PER_SENTENCE = 3
 MAX_SENTENCE_PAIRS = 384
 MAX_SENTENCES_PER_CHUNK = 64
+MAX_CONTEXT_WINDOW_SENTENCES = 3
+CONTEXT_CANDIDATES_PER_SENTENCE = 2
+MAX_CONTEXT_PAIRS = 128
 CONTRADICTION_REVIEW_THRESHOLD = 0.5
 ENTAILMENT_REVIEW_THRESHOLD = 0.5
 MIN_ALIGNMENT_SCORE = 0.12
@@ -116,6 +119,60 @@ def retrieve_sentence_pairs(
     return sorted(selected)
 
 
+def retrieve_context_pairs(
+    source_sentences: list[str],
+    rewrite_sentences: list[str],
+    *,
+    source_indexes: set[int],
+    rewrite_indexes: set[int],
+    top_k: int = CONTEXT_CANDIDATES_PER_SENTENCE,
+    max_pairs: int = MAX_CONTEXT_PAIRS,
+    max_window_sentences: int = MAX_CONTEXT_WINDOW_SENTENCES,
+    min_alignment_score: float = MIN_ALIGNMENT_SCORE,
+) -> list[tuple[tuple[int, ...], tuple[int, ...], float]]:
+    """Find bounded adjacent multi-sentence contexts for unresolved candidates."""
+    selected: dict[tuple[tuple[int, ...], tuple[int, ...]], float] = {}
+
+    def windows(sentences: list[str]):
+        for width in range(2, min(max_window_sentences, len(sentences)) + 1):
+            for start in range(len(sentences) - width + 1):
+                indexes = tuple(range(start, start + width))
+                yield indexes, " ".join(sentences[index] for index in indexes)
+
+    rewrite_windows = list(windows(rewrite_sentences))
+    source_windows = list(windows(source_sentences))
+
+    for source_index in sorted(source_indexes):
+        ranked = [
+            (lexical_candidate_score(source_sentences[source_index], text), indexes)
+            for indexes, text in rewrite_windows
+        ]
+        for score, rewrite_window_indexes in sorted(ranked, key=lambda row: (-row[0], row[1])):
+            if score < min_alignment_score:
+                continue
+            selected[((source_index,), rewrite_window_indexes)] = score
+            if sum(1 for source, _ in selected if source == (source_index,)) >= top_k:
+                break
+
+    for rewrite_index in sorted(rewrite_indexes):
+        ranked = [
+            (lexical_candidate_score(text, rewrite_sentences[rewrite_index]), indexes)
+            for indexes, text in source_windows
+        ]
+        for score, source_window_indexes in sorted(ranked, key=lambda row: (-row[0], row[1])):
+            if score < min_alignment_score:
+                continue
+            selected[(source_window_indexes, (rewrite_index,))] = score
+            if sum(1 for _, rewrite in selected if rewrite == (rewrite_index,)) >= top_k:
+                break
+
+    ranked_selected = sorted(
+        ((source, rewrite, score) for (source, rewrite), score in selected.items()),
+        key=lambda row: (-row[2], row[0], row[1]),
+    )
+    return ranked_selected[:max_pairs]
+
+
 class LocalNliVerifier:
     """A CPU-loaded local classifier; model output is an uncalibrated signal."""
 
@@ -131,6 +188,9 @@ class LocalNliVerifier:
         entailment_threshold: float = ENTAILMENT_REVIEW_THRESHOLD,
         min_alignment_score: float = MIN_ALIGNMENT_SCORE,
         min_contradiction_alignment_score: float = MIN_CONTRADICTION_ALIGNMENT_SCORE,
+        context_candidates_per_sentence: int = CONTEXT_CANDIDATES_PER_SENTENCE,
+        max_context_pairs: int = MAX_CONTEXT_PAIRS,
+        max_context_window_sentences: int = MAX_CONTEXT_WINDOW_SENTENCES,
         batch_size: int = BATCH_SIZE,
         pair_max_tokens: int = MAX_PAIR_TOKENS,
     ) -> None:
@@ -143,6 +203,9 @@ class LocalNliVerifier:
         self.entailment_threshold = entailment_threshold
         self.min_alignment_score = min_alignment_score
         self.min_contradiction_alignment_score = min_contradiction_alignment_score
+        self.context_candidates_per_sentence = context_candidates_per_sentence
+        self.max_context_pairs = max_context_pairs
+        self.max_context_window_sentences = max_context_window_sentences
         self.batch_size = batch_size
         self.pair_max_tokens = pair_max_tokens
         self.model.eval()
@@ -191,6 +254,13 @@ class LocalNliVerifier:
             min_alignment_score=settings.get("minimum_alignment_score", MIN_ALIGNMENT_SCORE),
             min_contradiction_alignment_score=settings.get(
                 "minimum_contradiction_alignment_score", MIN_CONTRADICTION_ALIGNMENT_SCORE
+            ),
+            context_candidates_per_sentence=settings.get(
+                "context_candidates_per_sentence", CONTEXT_CANDIDATES_PER_SENTENCE
+            ),
+            max_context_pairs=settings.get("maximum_context_pairs", MAX_CONTEXT_PAIRS),
+            max_context_window_sentences=settings.get(
+                "maximum_context_window_sentences", MAX_CONTEXT_WINDOW_SENTENCES
             ),
             batch_size=settings.get("batch_size", BATCH_SIZE),
             pair_max_tokens=settings.get("pair_max_tokens", MAX_PAIR_TOKENS),
@@ -257,6 +327,7 @@ class LocalNliVerifier:
             source_sentence = source_sentences[source_index]
             rewrite_sentence = rewrite_sentences[rewrite_index]
             directions.extend(((source_sentence, rewrite_sentence), (rewrite_sentence, source_sentence)))
+        base_batch_count = (len(directions) + self.batch_size - 1) // self.batch_size
         scores = self.score_pairs(directions)
         if len(scores) != len(directions):
             return {
@@ -267,7 +338,7 @@ class LocalNliVerifier:
                     len(source_sentences), len(rewrite_sentences)
                 ),
                 "pair_count": len(candidate_pairs),
-                "call_count": 0,
+                "call_count": base_batch_count,
                 "latency_ms": round((time.perf_counter() - started) * 1000),
             }
 
@@ -286,21 +357,83 @@ class LocalNliVerifier:
             if score >= self.min_alignment_score
         }
 
-        # These are directional sentence-candidate measurements, not atomic
-        # proposition precision/recall. A source candidate is counted only if
-        # some plausible rewrite candidate entails it; the reverse direction
-        # measures whether some source candidate supports each rewrite one.
-        best_source_entailment: dict[int, float] = {}
-        best_rewrite_entailment: dict[int, float] = {}
+        base_source_entailment: dict[int, float] = {}
+        base_rewrite_entailment: dict[int, float] = {}
         for (source_index, rewrite_index), (forward, reverse) in by_alignment.items():
             if (source_index, rewrite_index) not in plausible_alignments:
                 continue
-            best_source_entailment[source_index] = max(
-                best_source_entailment.get(source_index, 0.0), reverse["entailment"]
+            base_source_entailment[source_index] = max(
+                base_source_entailment.get(source_index, 0.0), reverse["entailment"]
             )
-            best_rewrite_entailment[rewrite_index] = max(
-                best_rewrite_entailment.get(rewrite_index, 0.0), forward["entailment"]
+            base_rewrite_entailment[rewrite_index] = max(
+                base_rewrite_entailment.get(rewrite_index, 0.0), forward["entailment"]
             )
+
+        unresolved_source_indexes = {
+            index for index in range(len(source_sentences))
+            if base_source_entailment.get(index, 0.0) < self.entailment_threshold
+        }
+        unresolved_rewrite_indexes = {
+            index for index in range(len(rewrite_sentences))
+            if base_rewrite_entailment.get(index, 0.0) < self.entailment_threshold
+        }
+        context_alignments = retrieve_context_pairs(
+            source_sentences,
+            rewrite_sentences,
+            source_indexes=unresolved_source_indexes,
+            rewrite_indexes=unresolved_rewrite_indexes,
+            top_k=self.context_candidates_per_sentence,
+            max_pairs=self.max_context_pairs,
+            max_window_sentences=self.max_context_window_sentences,
+            min_alignment_score=self.min_alignment_score,
+        )
+        context_directions: list[tuple[str, str]] = []
+        for source_indexes, rewrite_indexes, _ in context_alignments:
+            source_context = " ".join(source_sentences[index] for index in source_indexes)
+            rewrite_context = " ".join(rewrite_sentences[index] for index in rewrite_indexes)
+            context_directions.extend(((source_context, rewrite_context), (rewrite_context, source_context)))
+        context_batch_count = (len(context_directions) + self.batch_size - 1) // self.batch_size
+        context_scores = self.score_pairs(context_directions) if context_directions else []
+        if len(context_scores) != len(context_directions):
+            return {
+                "status": "unavailable",
+                "summary": "The independent meaning check returned incomplete context scores.",
+                "issues": [],
+                "sentence_coverage": self._unavailable_sentence_coverage(
+                    len(source_sentences), len(rewrite_sentences)
+                ),
+                "pair_count": len(candidate_pairs) + len(context_alignments),
+                "call_count": base_batch_count + context_batch_count,
+                "latency_ms": round((time.perf_counter() - started) * 1000),
+            }
+        by_context: dict[
+            tuple[tuple[int, ...], tuple[int, ...]],
+            tuple[dict[str, float], dict[str, float]],
+        ] = {}
+        for pair_index, (source_indexes, rewrite_indexes, _) in enumerate(context_alignments):
+            by_context[(source_indexes, rewrite_indexes)] = (
+                context_scores[pair_index * 2],
+                context_scores[pair_index * 2 + 1],
+            )
+
+        # These are directional sentence-candidate measurements, not atomic
+        # proposition precision/recall. A source candidate can be supported by
+        # one rewrite sentence or a bounded adjacent rewrite context; the reverse
+        # direction applies the same rule to rewrite candidates.
+        best_source_entailment = dict(base_source_entailment)
+        best_rewrite_entailment = dict(base_rewrite_entailment)
+        for (source_indexes, rewrite_indexes), (_, reverse) in by_context.items():
+            if len(source_indexes) == 1:
+                source_index = source_indexes[0]
+                best_source_entailment[source_index] = max(
+                    best_source_entailment.get(source_index, 0.0), reverse["entailment"]
+                )
+        for (source_indexes, rewrite_indexes), (forward, _) in by_context.items():
+            if len(rewrite_indexes) == 1:
+                rewrite_index = rewrite_indexes[0]
+                best_rewrite_entailment[rewrite_index] = max(
+                    best_rewrite_entailment.get(rewrite_index, 0.0), forward["entailment"]
+                )
         source_covered = sum(
             score >= self.entailment_threshold for score in best_source_entailment.values()
         )
@@ -309,7 +442,7 @@ class LocalNliVerifier:
         )
         sentence_coverage = {
             "status": "available",
-            "method": "best bidirectional entailment over lexical sentence candidates",
+            "method": "best bidirectional entailment over lexical sentence and bounded adjacent-context candidates",
             "entailment_threshold": self.entailment_threshold,
             "source_sentence_count": len(source_sentences),
             "source_covered_sentence_count": source_covered,
@@ -326,12 +459,17 @@ class LocalNliVerifier:
 
         findings: list[dict[str, Any]] = []
         for source_index, source_sentence in enumerate(source_sentences):
-            candidates = [
-                (rewrite_index, directional[1])
+            candidates: list[tuple[tuple[int, ...], dict[str, float]]] = [
+                ((rewrite_index,), directional[1])
                 for (candidate_source_index, rewrite_index), directional in by_alignment.items()
                 if candidate_source_index == source_index
                 and (candidate_source_index, rewrite_index) in plausible_alignments
             ]
+            candidates.extend(
+                (rewrite_indexes, directional[1])
+                for (source_indexes, rewrite_indexes), directional in by_context.items()
+                if source_indexes == (source_index,)
+            )
             if not candidates:
                 if _content_terms_covered(source_sentence, rewrite_sentences):
                     continue
@@ -351,26 +489,36 @@ class LocalNliVerifier:
                     rewrite_sentence_index=best_rewrite_index + 1,
                 ))
                 continue
-            best_rewrite_index, best_reverse = max(candidates, key=lambda item: item[1]["entailment"])
+            best_rewrite_indexes, best_reverse = max(candidates, key=lambda item: item[1]["entailment"])
             if best_reverse["entailment"] < self.entailment_threshold and not _content_terms_covered(
                 source_sentence, rewrite_sentences
             ):
+                rewrite_context = " ".join(rewrite_sentences[index] for index in best_rewrite_indexes)
+                context_note = (
+                    f" across rewrite sentences {best_rewrite_indexes[0] + 1}–{best_rewrite_indexes[-1] + 1}"
+                    if len(best_rewrite_indexes) > 1 else ""
+                )
                 findings.append(self._finding(
                     "Possible omitted or changed source claim",
                     source_sentence,
-                    rewrite_sentences[best_rewrite_index],
-                    f"The rewrite did not clearly entail this source sentence (uncalibrated entailment score {best_reverse['entailment']:.2f}).",
+                    rewrite_context,
+                    f"The rewrite context{context_note} did not clearly entail this source sentence (uncalibrated entailment score {best_reverse['entailment']:.2f}).",
                     source_sentence_index=source_index + 1,
-                    rewrite_sentence_index=best_rewrite_index + 1,
+                    rewrite_sentence_index=best_rewrite_indexes[0] + 1,
                 ))
 
         for rewrite_index, rewrite_sentence in enumerate(rewrite_sentences):
-            candidates = [
-                (source_index, directional[0])
+            candidates: list[tuple[tuple[int, ...], dict[str, float]]] = [
+                ((source_index,), directional[0])
                 for (source_index, candidate_rewrite_index), directional in by_alignment.items()
                 if candidate_rewrite_index == rewrite_index
                 and (source_index, candidate_rewrite_index) in plausible_alignments
             ]
+            candidates.extend(
+                (source_indexes, directional[0])
+                for (source_indexes, rewrite_indexes), directional in by_context.items()
+                if rewrite_indexes == (rewrite_index,)
+            )
             if not candidates:
                 if _content_terms_covered(rewrite_sentence, source_sentences):
                     continue
@@ -390,16 +538,21 @@ class LocalNliVerifier:
                     rewrite_sentence_index=rewrite_index + 1,
                 ))
                 continue
-            best_source_index, best_forward = max(candidates, key=lambda item: item[1]["entailment"])
+            best_source_indexes, best_forward = max(candidates, key=lambda item: item[1]["entailment"])
             if best_forward["entailment"] < self.entailment_threshold and not _content_terms_covered(
                 rewrite_sentence, source_sentences
             ):
+                source_context = " ".join(source_sentences[index] for index in best_source_indexes)
+                context_note = (
+                    f" across source sentences {best_source_indexes[0] + 1}–{best_source_indexes[-1] + 1}"
+                    if len(best_source_indexes) > 1 else ""
+                )
                 findings.append(self._finding(
                     "Possible unsupported added claim",
-                    source_sentences[best_source_index],
+                    source_context,
                     rewrite_sentence,
-                    f"The source did not clearly support this rewrite sentence (uncalibrated entailment score {best_forward['entailment']:.2f}).",
-                    source_sentence_index=best_source_index + 1,
+                    f"The source context{context_note} did not clearly support this rewrite sentence (uncalibrated entailment score {best_forward['entailment']:.2f}).",
+                    source_sentence_index=best_source_indexes[0] + 1,
                     rewrite_sentence_index=rewrite_index + 1,
                 ))
 
@@ -439,12 +592,12 @@ class LocalNliVerifier:
         if issues:
             summary = (
                 f"The independent NLI model raised {len(issues)} uncalibrated review signal(s) across "
-                f"{len(candidate_pairs)} candidate sentence pairs. Check each against the source."
+                f"{len(candidate_pairs) + len(context_alignments)} sentence/context pairs. Check each against the source."
             )
             status = "review"
         else:
             summary = (
-                f"The independent NLI model scored {len(candidate_pairs)} candidate sentence pairs and raised no alerts. "
+                f"The independent NLI model scored {len(candidate_pairs) + len(context_alignments)} sentence/context pairs and raised no alerts. "
                 "It is uncalibrated; this is not verification."
             )
             status = "passed"
@@ -453,8 +606,10 @@ class LocalNliVerifier:
             "summary": summary,
             "issues": issues,
             "sentence_coverage": sentence_coverage,
-            "pair_count": len(candidate_pairs),
-            "call_count": (len(directions) + self.batch_size - 1) // self.batch_size,
+            "pair_count": len(candidate_pairs) + len(context_alignments),
+            "single_sentence_pair_count": len(candidate_pairs),
+            "cross_sentence_pair_count": len(context_alignments),
+            "call_count": base_batch_count + context_batch_count,
             "latency_ms": latency_ms,
         }
 

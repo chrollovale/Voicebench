@@ -6,6 +6,7 @@ from voicebench.nli_verifier import (
     LocalNliVerifier,
     contradiction_alignment_score,
     lexical_candidate_score,
+    retrieve_context_pairs,
     retrieve_sentence_pairs,
     split_sentences,
 )
@@ -57,6 +58,22 @@ class MisalignmentTrapVerifier(FakeNliVerifier):
         return results
 
 
+class SplitClaimVerifier(FakeNliVerifier):
+    def score_pairs(self, pairs):
+        results = []
+        for premise, hypothesis in pairs:
+            premise = premise.casefold()
+            hypothesis = hypothesis.casefold()
+            premise_has_claims = "signed form" in premise and "two photographs" in premise
+            hypothesis_has_one_claim = "signed form" in hypothesis or "two photographs" in hypothesis
+            if premise_has_claims and hypothesis_has_one_claim:
+                entailment = 0.98
+            else:
+                entailment = 0.01
+            results.append({"contradiction": 0.0, "entailment": entailment, "neutral": 1 - entailment})
+        return results
+
+
 def _terms_for_test(text: str) -> set[str]:
     return {word.casefold().strip(".,!?;:") for word in text.split() if len(word) > 2}
 
@@ -73,6 +90,51 @@ class NliVerifierTests(unittest.TestCase):
         rewrite = ["Residents should apply at the office.", "North Hall opens in May."]
         pairs = retrieve_sentence_pairs(source, rewrite, top_k=1)
         self.assertEqual(set(pairs), {(0, 1), (1, 0)})
+
+    def test_context_retrieval_is_adjacent_and_respects_pair_cap(self):
+        source = ["North Hall opens in May.", "Residents apply at the office.", "The permit lasts a year."]
+        rewrite = ["Residents apply at the office.", "North Hall opens in May.", "The permit lasts one year."]
+        pairs = retrieve_context_pairs(
+            source,
+            rewrite,
+            source_indexes={0, 1, 2},
+            rewrite_indexes={0, 1, 2},
+            top_k=3,
+            max_pairs=2,
+            min_alignment_score=0.0,
+        )
+        self.assertLessEqual(len(pairs), 2)
+        for source_indexes, rewrite_indexes, _ in pairs:
+            self.assertIn(len(source_indexes), {1, 2, 3})
+            self.assertIn(len(rewrite_indexes), {1, 2, 3})
+            self.assertTrue(len(source_indexes) > 1 or len(rewrite_indexes) > 1)
+            for indexes in (source_indexes, rewrite_indexes):
+                if len(indexes) > 1:
+                    self.assertEqual(list(indexes), list(range(indexes[0], indexes[-1] + 1)))
+
+    def test_context_retrieval_checks_both_source_and_rewrite_windows(self):
+        source = ["A signed form is required.", "Two photographs are required."]
+        rewrite = ["A signed form is needed.", "Two photographs are needed."]
+        source_contexts = retrieve_context_pairs(
+            source,
+            rewrite,
+            source_indexes={0},
+            rewrite_indexes=set(),
+            min_alignment_score=0.0,
+        )
+        rewrite_contexts = retrieve_context_pairs(
+            source,
+            rewrite,
+            source_indexes=set(),
+            rewrite_indexes={0},
+            min_alignment_score=0.0,
+        )
+        self.assertTrue(source_contexts)
+        self.assertTrue(rewrite_contexts)
+        self.assertTrue(all(len(source_indexes) == 1 and len(rewrite_indexes) > 1
+                            for source_indexes, rewrite_indexes, _ in source_contexts))
+        self.assertTrue(all(len(source_indexes) > 1 and len(rewrite_indexes) == 1
+                            for source_indexes, rewrite_indexes, _ in rewrite_contexts))
 
     def test_no_content_overlap_cannot_create_a_contradiction_alignment(self):
         self.assertEqual(
@@ -104,6 +166,16 @@ class NliVerifierTests(unittest.TestCase):
         self.assertEqual(coverage["source_covered_sentence_count"], 1)
         self.assertEqual(coverage["source_sentence_coverage"], 0.5)
         self.assertEqual(coverage["rewrite_sentence_support"], 1.0)
+
+    def test_adjacent_context_can_recover_a_claim_split_across_rewrite_sentences(self):
+        result = SplitClaimVerifier().verify(
+            "The project requires a signed form and two photographs.",
+            "The project requires a signed form. The project also requires two photographs.",
+        )
+        self.assertEqual(result["status"], "passed")
+        self.assertGreater(result["cross_sentence_pair_count"], 0)
+        self.assertEqual(result["sentence_coverage"]["source_sentence_coverage"], 1.0)
+        self.assertEqual(result["sentence_coverage"]["rewrite_sentence_support"], 1.0)
 
     def test_bidirectional_alignment_detects_an_added_claim(self):
         result = FakeNliVerifier().verify(
