@@ -21,6 +21,7 @@ dependencies = [
 [project.scripts]
 voicebench-walk = "voicebench.walking_skeleton:main"
 voicebench-tier0 = "voicebench.tier0_runner:main"
+voicebench-minimal-edit-eval = "voicebench.minimal_edit_eval:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

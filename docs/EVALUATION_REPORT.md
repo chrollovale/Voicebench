@@ -26,4 +26,4 @@ The worker now builds a transient sentence-level evidence ledger and compares pr
 
 ## Limits
 
-No proposition-level human labels, calibrated NLI result, zero-critical-error study, app voice-fidelity score, p95 app latency study, or source-type unchanged-sentence fraction has been measured. Public short-blog results are a proxy for long nonfiction and are not product user results.
+No proposition-level human labels, calibrated NLI result, zero-critical-error study, app voice-fidelity score, p95 app latency study, or source-type unchanged-passing-sentence fraction has been measured. The new Minimal-Edit evaluator requires per-sentence voice and meaning judgments; the app does not yet produce the voice-fit judgment. Public short-blog results are a proxy for long nonfiction and are not product user results.
