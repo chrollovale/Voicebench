@@ -166,3 +166,9 @@
 - If a section receives an explicit critical finding or fails the protected-literal check for dates, numbers, units, URLs, quotes, code, or Markdown markers, restore its source wording instead of returning the candidate.
 - Keep the run FLAGGED and retain findings with an explicit note that they describe the discarded candidate. Do not treat source fallback as a passing verification result.
 - Measure fallback frequency and harmless-formatting false fallbacks on the development set before tuning this policy. Do not inspect the locked test split or change thresholds in this amendment.
+
+## 2026-12-05 — Source-fallback development diagnostic (no policy change)
+
+- Applying the protected-literal check to the same 32 human-reviewed M0 items would trigger source fallback on 9/32 candidates: 2/8 labeled critical, 7/23 labeled no critical error, and 0/1 uncertain.
+- “No critical error” does not establish that a literal change is harmless. This count is a same-sample diagnostic, not a false-fallback estimate or an independent evaluation. Explicit critical reviewer findings are not represented by this protected-literal-only count.
+- Keep the policy and all thresholds unchanged. Have a reviewer distinguish acceptable formatting equivalents from fact changes before using these counts to tune fallback behavior; keep the held-out test split locked.
