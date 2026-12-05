@@ -120,3 +120,10 @@
 - Snapshot the current scope when the confirmation dialog opens. Cancel, Escape, or outside dismissal restores that opening scope and clears both the pending attestation and local-recorded marker.
 - The header shows the selected scope with an explicit “not confirmed” state. The primary action is labeled “Confirm and continue”; the secondary action is “Cancel”.
 - This is an interaction-state safeguard. The attestation remains a user statement, not verified proof of ownership or permission.
+
+## 2026-12-05 — Amendment 016: bounded sentence repair
+
+- Target a repair only when a noncritical finding maps unambiguously to a rewrite sentence through its verifier index or unique rewrite evidence. Never auto-repair a critical finding or a sentence with ambiguous evidence.
+- Limit repair generations to three per request. The model returns one replacement per target in strict JSON; application code splices only those sentence spans, preserving every byte outside them.
+- Run same-model review, independent local NLI, and deterministic checks on the repaired chunk. Retain the repair only if every check is available and reports no issue; otherwise restore the original generated chunk and keep its findings visible.
+- Record repair prompt version and actual generation/review call and token counts in the content-free run record. The preview remains UNVERIFIED even after a clean re-check; human calibration and the zero-critical-error evaluation gate are still required.

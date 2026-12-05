@@ -113,7 +113,7 @@ def main() -> int:
             if ready.get("independent_verifier_ready"):
                 if nli_check.get("status") not in {"passed", "flagged"}:
                     raise RuntimeError("Worker reported an available NLI verifier without running it.")
-                if not report.get("verifier_version", "").endswith("+nli_v1"):
+                if "+nli_v1+" not in report.get("verifier_version", ""):
                     raise RuntimeError("Worker report does not identify the NLI verifier version.")
             elif nli_check.get("status") != "unavailable":
                 raise RuntimeError("Worker did not disclose that its independent verifier is unavailable.")
@@ -152,6 +152,10 @@ def main() -> int:
                 "independent_verifier_details": nli_check.get("details"),
                 "output_status": status,
                 "meaning_issue_count": len(report.get("issues", [])),
+                "targeted_repair": next(
+                    (check for check in report.get("checks", []) if check.get("check_id") == "targeted_sentence_repair"),
+                    None,
+                ),
                 "issues": [
                     {
                         "severity": issue.get("severity"),

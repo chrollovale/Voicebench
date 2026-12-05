@@ -108,7 +108,7 @@ def _normalize(kind: str, value: str) -> str:
     return normalized
 
 
-def _sentence_spans(text: str) -> list[tuple[int, int, str]]:
+def sentence_spans(text: str) -> list[tuple[int, int, str]]:
     spans: list[tuple[int, int, str]] = []
     start = 0
     for boundary in SENTENCE_BOUNDARY.finditer(text):
@@ -179,7 +179,7 @@ def _proposition(sentence_index: int, start: int, end: int, sentence: str, sourc
 def build_content_ledger(source: str, ledger_id: str | None = None) -> dict[str, Any]:
     """Create a reproducible ledger with sentence candidates and evidence spans."""
     source_hash = _sha256(source)
-    sentences = _sentence_spans(source)
+    sentences = sentence_spans(source)
     propositions = [
         _proposition(index, start, end, sentence, source_hash)
         for index, (start, end, sentence) in enumerate(sentences)

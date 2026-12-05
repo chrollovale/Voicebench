@@ -15,7 +15,7 @@ Scope: read the Phase 3 specification, decision log/amendments, UI brief/tokens,
 | #23 Next-best-sample active learning | None | MISSING | No uncertainty-driven sample recommendations. |
 | Candidate diversity / reranking | Research harness varies seeds and scores candidates; app emits one rewrite per chunk | PARTIAL | No product candidate set, retrieval accounting, or separate reranker. |
 | Content ledger / protected spans | Transient `content_ledger.py` candidate ledger plus literal preservation guard; common unambiguous dates normalize to ISO; regression tests | PARTIAL | Heuristic sentence candidates, not atomic propositions, robust entity/date resolution, or semantic coverage/precision/recall. Ambiguous slash dates remain unconverted. |
-| Meaning verification | Same-model second pass, independent local NLI, deterministic checks, result disclosure, and scrollable source/rewrite evidence cards with sentence positions when available | PARTIAL | Uncalibrated; no critical-error gate or targeted repair. A clean result is UNVERIFIED. |
+| Meaning verification | Same-model second pass, independent local NLI, deterministic checks, evidence cards, and bounded sentence repair with byte-preserving replacements, rollback, and a full three-check re-review | PARTIAL | Uncalibrated; no human-audited proposition coverage or zero-critical-error evaluation gate. A clean result is UNVERIFIED. |
 | VERIFIED / FLAGGED / UNVERIFIED | Versioned result/report schemas; UI rejects inconsistent reports and cannot enable VERIFIED without independent plus red-team checks | REAL (status semantics) | The passing red-team gate is not implemented; VERIFIED stays unreachable. UNVERIFIED text remains available with an explicit manual-review status. |
 | Mutation/red-team suite | 12 mutation classes and 7 faithful examples, deterministic and NLI probes | PARTIAL | Tiny synthetic set; no human calibration, zero-critical-error result, or frozen gate. |
 | Evidence-linked Dossier | Deterministic surface features, offsets/hashes, source clusters, language/script fields; tests; included in prompt | PARTIAL | Not semantic extraction, full language detection, persistence/versioning, lock/unlock, or quality-calibrated. |
@@ -55,7 +55,7 @@ The contracts are generated from checked-in schemas and the worker serializes sa
 
 | Severity | Defect and evidence |
 |---|---|
-| Major | Meaning safety remains uncalibrated. The app has local NLI and literal checks, but no audited proposition coverage/precision/recall, critical-error gate, or targeted repair. The synthetic probe is 12/12 mutations and 0/7 faithful examples only; clean output is UNVERIFIED. |
+| Major | Meaning safety remains uncalibrated. The app has local NLI and literal checks plus a bounded repair path, but no audited proposition coverage/precision/recall or zero-critical-error evaluation gate. The synthetic probe is 12/12 mutations and 0/7 faithful examples only; clean output is UNVERIFIED. |
 | Major | Long rewrites lack shared cross-section state. Each token-bounded section is rewritten/reviewed separately without overlap, global ledger, coherence repair, cancellation, or resume; call/latency budgets can grow with section count. |
 | Major | Voice transfer is heuristic. Dossier traits are surface patterns and prompt guidance; role-matched example retrieval, topic-bleed checks, distinct product candidates, and calibrated voice evaluation are not present. |
 | Major | Profile lifecycle is session-only. Samples and derived Dossier are not persisted; no profile version history, confirmed-edit learning, rollback, or leave-one-out self-test exists. |
@@ -72,24 +72,25 @@ An unavailable meaning verifier returns a successful rewrite payload with an exp
 |---|---|---|
 | Security | Pinned model snapshots, `trust_remote_code=False`, bounded frame/input sizes, JSON data encoding, typed worker errors | No fuzzing, adversarial end-to-end prompt-injection assessment, or automated dependency audit. |
 | Privacy | Local inference; no sample/source/output in traces; attestation records only scope/count; no telemetry | No encrypted persistent profiles or crash-report scrub audit; ad-hoc bundle relies on checkout isolation. |
-| Meaning | Independent local NLI and deterministic checks are wired and visible | Not human-calibrated; no atomic proposition coverage, targeted repair, or zero-critical-error evidence. |
+| Meaning | Independent local NLI, deterministic checks, and sentence-targeted repair with strict rollback are wired and visible | Not human-calibrated; no atomic proposition coverage or zero-critical-error evidence. |
 | Licensing | Model/dataset rights matrix prepared; public corpus and evaluator limits documented | Some research model/corpus rights remain unresolved; no complete SBOM/third-party notice package. |
-| Performance | Current one-request smoke: 3 model calls, 20 output tokens, 6.31 seconds total, NLI 752 ms | One synthetic request is not a distribution; long-document total latency and memory are not profiled. |
+| Performance | Current one-request smoke: 3 model calls, 20 output tokens, 6.24 seconds total, NLI 1,097 ms | One synthetic request is not a distribution; long-document total latency and memory are not profiled. |
 | UX honesty | Scope attestation disclosure, clipboard tested, explicit UNVERIFIED state; hidden unwired controls | Result can still be copied when UNVERIFIED; no automated accessibility or all-state UI test. |
 
 ## Current missing foundations and next priorities
 
-Next in order: human-audited development calibration and a larger frozen red-team gate; proposition-level ledger/alignment and bounded targeted repair; cross-section long-document state; product retrieval/candidate diversity and unseen-reference scoring; Minimal-Edit contract; profile history/edit learning; clean installer, privacy/security hardening, CI, license/SBOM, and notarization. Research corpus runs and smoke metrics do not establish user voice fidelity or long-form quality.
+Next in order: human-audited development calibration and a larger frozen red-team gate; proposition-level ledger/alignment; cross-section long-document state; product retrieval/candidate diversity and unseen-reference scoring; Minimal-Edit contract; profile history/edit learning; clean installer, privacy/security hardening, CI, license/SBOM, and notarization. Research corpus runs and smoke metrics do not establish user voice fidelity or long-form quality.
 
 ## Current validation and package
 
-- `cargo test --manifest-path app/Cargo.toml`: 9 passed. `PYTHONPATH=src .venv/bin/python -m unittest discover -s tests -v`: 58 passed.
+- `cargo test --manifest-path app/Cargo.toml`: 9 passed. `PYTHONPATH=src .venv/bin/python -m unittest discover -s tests -v`: 65 passed.
 - `cargo fmt --check`, generated contract `--check`, Python compilation, schema parsing, and `git diff --check`: passed.
-- Latest pinned-model worker smoke: 1 chunk, 3 model calls (rewrite, same-model review, one NLI batch), 2 verification calls, 20 output tokens, 6.31 seconds; NLI 752 ms. Output matched the synthetic input, no findings, UNVERIFIED; trace held no writing text.
+- Latest pinned-model worker smoke with the repair implementation loaded: 1 chunk, 3 model calls (rewrite, same-model review, one NLI batch), 2 verification calls, 20 output tokens, 6.24 seconds; NLI 1,097 ms. Output matched the synthetic input, no findings, no repair attempt, UNVERIFIED; trace held no writing text.
 - Latest synthetic NLI diagnostic: 12/12 mutation classes flagged, 0/7 faithful examples flagged, 1.23 seconds after model load; gate remains NOT CALIBRATED.
 - Latest `/Applications/Voicebench Preview 2026-12-05 Dates.app` launched with the on-device model ready. Its fictional-voice scope and “not verified proof” disclosure were visible. A 10-word synthetic sample was added, copied with the app’s Copy action, and pasted with Command-V into a second sample editor; the text matched exactly. The test sample was removed, leaving zero samples, and no rewrite ran. The distinct bundle signature and `Info.plist` validation passed.
 - Latest `/Applications/Voicebench Preview 2026-12-05 Consent Fixed.app` has a distinct bundle ID and valid signature. In the live dialog, selecting Fictional, checking its attestation, and pressing Cancel returned to Own voice · not confirmed; the app remained at zero samples with no rewrite.
 - Latest `/Applications/Voicebench Preview 2026-12-05 Meaning Review.app` uses bundle ID `local.voicebench.preview.meaningreview` and passes ad-hoc signature verification. A built-in fictional sample copied to the system clipboard and pasted with Command-V into the add-sample editor (36 words); Add sample accepted it, then the duplicate was removed. A 23-word synthetic draft completed as one local section and remained UNVERIFIED with no findings; the session was reset to zero samples afterward.
+- Targeted-repair synthetic tests confirm exact preservation of unlisted text, refusal of ambiguous/critical targets, strict single-sentence response parsing, unresolved output preservation, acceptance only after all three check families pass again, and rollback to the original rewrite when re-check still flags it.
 
 ## Initial Phase A baseline (historical; pre-Phase B)
 
@@ -112,7 +113,7 @@ This table records the state at the Phase B checkpoint, before later Phase C wor
 | Trace storage migration had no upgrade/rollback evidence and could mix old/new records | Added atomic backup plus fresh v1 trace file, idempotent rerun check, and rollback test using a preserved pre-existing trace and consent file. | Fixed for tested local-file scenario; no crash-injection or encrypted storage. |
 | Deterministic meaning review had no mutation diagnostics | Expanded the guard with entity, simple causal, and zero-overlap sentence checks. Synthetic v2 probe detects 12/12 mutation classes and flags 0/7 faithful examples. | Numeric targets hold only on a tiny synthetic set; calibrated gate remains false and no VERIFIED claim is allowed. |
 
-Open major work remains: independent calibrated NLI, proposition ledger and coverage, entity/date/causal checks, sentence alignment, critical-error repair, long-document global coherence/cancel/resume, actual Minimal-Edit enforcement, multi-candidate retrieval/reranking, Dossier extraction/versioning, learning loop, offline distributable install, signing/notarization/updater, CI, encryption, and a clean-Mac end-to-end release run. Phase B therefore improves honesty and boundaries but does not meet the full definition of done.
+At the Phase B checkpoint, open major work included independent calibrated NLI, proposition ledger and coverage, entity/date/causal checks, sentence alignment, repair, long-document global coherence/cancel/resume, actual Minimal-Edit enforcement, multi-candidate retrieval/reranking, Dossier extraction/versioning, learning loop, offline distributable install, signing/notarization/updater, CI, encryption, and a clean-Mac end-to-end release run. Later sections record progress on some of those items; the current traceability table above is authoritative.
 
 ### Validation at the Phase B checkpoint
 
@@ -128,7 +129,7 @@ Open major work remains: independent calibrated NLI, proposition ledger and cove
 - Added a separate local `cross-encoder/nli-deberta-v3-base` model pinned to revision `6c749ce3425cd33b46d187e45b92bbf96ee12ec7`. It is loaded as an optional verifier, distinct from Qwen generation, with bounded local sentence-pair retrieval and entailment scoring in both directions.
 - The UI now discloses independent NLI availability. Run traces include its pinned model version and count its inference batches; traces still contain no user text or evidence excerpts. If the NLI checkpoint cannot be loaded, rewriting falls back to the same-model/literal review and remains UNVERIFIED.
 - The standalone synthetic NLI probe reports 12/12 mutation classes flagged and 0/7 faithful examples flagged (2.26 seconds to score after model loading on the latest run). This is not a human-calibrated gate; the independent check can flag review signals but cannot produce VERIFIED.
-- Remaining P0 verifier work: human audit, proposition-level coverage/precision and recall calibration, larger red-team set with ≥0.95 critical-class recall and ≤0.05 false flags, zero-critical-error evaluation, robust cross-sentence alignment, and targeted repair. Do not open the locked test set before the human audit and dated threshold freeze.
+- Remaining P0 verifier work after the repair slice: human audit, proposition-level coverage/precision and recall calibration, larger red-team set with ≥0.95 critical-class recall and ≤0.05 false flags, zero-critical-error evaluation, and robust cross-sentence alignment. Do not open the locked test set before the human audit and dated threshold freeze.
 
 ### 2026-12-05 follow-up — alignment false-positive regression
 
