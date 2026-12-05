@@ -2,108 +2,100 @@
 
 Scope: read the Phase 3 specification, decision log/amendments, UI brief/tokens, Python research modules, Rust application, schemas, prompts, packaging, and tests. Baseline execution was recorded before this audit: Rust tests 5/5, Python tests 10/10, pinned-model worker smoke passed, and the installed v0.1.3 bundle signature verified. No product behavior was changed during Phase A. The audit branch is `voicebench-audit-hardening-2026-12-04`.
 
-## 1. Traceability matrix
+## Current traceability matrix — 2026-12-05
 
-| Spec feature | Implementation / test / UI slot | Status | Finding |
+| Spec feature | Current implementation / test / UI | Status | Remaining gap |
 |---|---|---|---|
-| #15 Quirk rate budget, coverage and sharpness | Dossier schema has rate fields; no estimator or evaluation slice | MISSING | No rate intervals, coverage, sharpness, or calibration. |
-| #26 K-dependent quirk policy | Schema enumerates policy IDs; no engine or ablation | MISSING | Fixed/k-dependent/none policy is not run. |
-| #17 Rhetorical-role retrieval | `content_ledger_v1.txt` / rewrite prompt mention retrieval; neither is called by app | MISSING | No role labels, local embedding index, or retrieval. |
-| #18 Topic-swap test | `tier0_aux_runner.py` has unrelated AI-source topic prompts; no profile/topic swap or leakage score | MISSING | Existing AI-source slice is not a topic-swap test. |
-| #20 Unseen-reference scoring | `style_eval.py`, `tier0_data.py`, `audit_packet.py`; tests are not automated for the frozen split | REAL (research only) | Held-out references and writer-clustered scoring exist in Tier 0. |
-| #22 Edit classification | `EditReason` buttons in result UI; state is session-only; no engine/profile update | STUB | UI accepts a label that has no downstream effect. |
-| #23 Next-best-sample learning | No implementation or UI | MISSING | No uncertainty-driven sample suggestion. |
-| Candidate strategy/intensity/seed and diversity | M0 harness varies seeds; app generates one strategy per section | PARTIAL | Candidate diversity is measured for baselines, not a product candidate set. |
-| Content ledger and protected spans | `content_ledger_v1.txt` exists but is not called; no Ledger schema | MISSING | No proposition extraction, alignment, or coverage/addition check. |
-| Meaning verifier | `local_worker.py` second pass; same Qwen model; UI result card; parser tests | PARTIAL | It can flag issues; it is correlated with generation and has no hard output gate. |
-| Three-state VERIFIED / FLAGGED / UNVERIFIED output | No response field or typed status; UI uses `passed/review/unavailable` | MISSING | `ok: true` and a green “No likely changes flagged” state do not encode verification assurance. |
-| Independent NLI + deterministic checks + repair | No implementation; `targeted_repair_v1.txt` is unused | MISSING | No calibrated NLI, protected-span guard, repair, or critical-error gate. |
-| Verifier mutation/red-team suite | Parser tests only | MISSING | No mutation recall or faithful-paraphrase false-flag rate. |
-| Dossier evidence extraction | Schema and prompt exist; app sends raw samples | PARTIAL | No extraction, evidence resolution, profile versioning, or lock/unlock UI. |
-| Minimal-Edit Mode | Prompt guidance and visible checkbox; no classifier, measured budget, or unchanged-passing fraction | STUB | Tooltip discloses this is guidance only. |
-| Intensity Dial | UI values map to three prompt instructions | PARTIAL | Real prompt variation, but not measured style-distance contracts or protected-span behavior. |
-| Long-article handling | `local_worker.py` chunks at 512 tokens; progress UI; Tier 0 has separate ≥800-word cohort | PARTIAL | No overlap, global ledger, cross-section coherence, partial result, cancellation, or resume. Calls can exceed the Phase 3 budget. |
-| Language/script/transliteration/code mixing | Language-agnostic Dossier schema | PARTIAL | Post-M2 pilot is not present. |
-| Consent scope / attestation | Scope modal; metadata-only local attestation; worker tests | REAL (attestation only) | UI correctly says this is not verified proof; no real-person presets. |
-| Samples/source privacy | App keeps content in memory; attestation stores count/scope only | REAL (current app) | No sample persistence; raw worker stderr is inherited and errors are forwarded without a stable taxonomy. |
-| Sample context offsets | Context selector and card labels; `profile_payload()` sends text only | STUB | Context never reaches the engine. |
-| Local API, semver, typed errors | Raw JSON Lines / `serde_json::Value`; duplicated Python/Rust keys | MISSING | No protocol version or shared generated types. |
-| Run ID, structured trace, reproducibility | M0 cache records exist; app has request ID only and no run trace | PARTIAL (research) / MISSING (app) | App seed is random and not returned; app prompt/verifier versions and call details are not persisted. |
-| User edit learning loop | Session-only edit reason, no profile changes | STUB | No confirmed-style-edit gating, explanation, or rollback. |
-| CLI / Run Report viewer | Research commands only; no product CLI or report viewer | MISSING | Product candidate/check selection is not observable. |
-| Clipboard / save / sample add | Rust actions and native clipboard; earlier smoke/UI regression coverage | REAL | Copy/save are wired; clipboard is native integration, not directly exercised by unit tests. |
+| #15 Quirk rate budget, interval coverage and sharpness | `style_dossier.py` reports Beta intervals and rate caps; Dossier tests check width is non-zero | PARTIAL | No held-out calibration, coverage/sharpness report, or ablation. |
+| #26 K-dependent quirk policy | Low-k discounted chunk evidence, independent-sample clustering, rhetorical-role hints, and tests | PARTIAL | Prompt-only guidance; fixed/k-dependent/none comparison and measured enforcement are absent. |
+| #17 Rhetorical-role retrieval | Heuristic role labels on Dossier trait evidence | PARTIAL | No local embedding index or retrieved-example selection. |
+| #18 Topic-swap test | No profile-conditioned topic swap / bleed scorer | MISSING | Existing AI-source evaluation is not a topic-swap test. |
+| #20 Unseen-reference scoring | `style_eval.py`, `tier0_data.py`, `audit_packet.py`, cached M0 results | REAL (research only) | Experimental data/results; not a shipped app quality signal. |
+| #22 Edit classification | Hidden from the current result UI; no classifier | MISSING | User edits do not update the Dossier. |
+| #23 Next-best-sample active learning | None | MISSING | No uncertainty-driven sample recommendations. |
+| Candidate diversity / reranking | Research harness varies seeds and scores candidates; app emits one rewrite per chunk | PARTIAL | No product candidate set, retrieval accounting, or separate reranker. |
+| Content ledger / protected spans | Transient `content_ledger.py` candidate ledger plus literal preservation guard; regression tests | PARTIAL | Heuristic sentence candidates, not atomic propositions, normalized entity/date checks, or semantic coverage/precision/recall. |
+| Meaning verification | Same-model second pass, independent local NLI, deterministic checks, result disclosure | PARTIAL | Uncalibrated; no critical-error gate or targeted repair. A clean result is UNVERIFIED. |
+| VERIFIED / FLAGGED / UNVERIFIED | Versioned result/report schemas; UI rejects inconsistent reports and cannot enable VERIFIED without independent plus red-team checks | REAL (status semantics) | The passing red-team gate is not implemented; VERIFIED stays unreachable. UNVERIFIED text remains available with an explicit manual-review status. |
+| Mutation/red-team suite | 12 mutation classes and 7 faithful examples, deterministic and NLI probes | PARTIAL | Tiny synthetic set; no human calibration, zero-critical-error result, or frozen gate. |
+| Evidence-linked Dossier | Deterministic surface features, offsets/hashes, source clusters, language/script fields; tests; included in prompt | PARTIAL | Not semantic extraction, full language detection, persistence/versioning, lock/unlock, or quality-calibrated. |
+| Minimal-Edit Mode | Hidden; `minimal_edit` is false in app requests | MISSING (not exposed) | Sentence-level passing check and unchanged-sentence contract are not implemented. |
+| Intensity dial | Three choices alter prompt instructions | PARTIAL | Not calibrated to style distance or a measured edit budget. |
+| Long-article handling | Token-bounded chunking and progress; Tier 0 long-form stratum | PARTIAL | No overlap, global ledger, coherence checks, cancellation/resume, or bounded total-call policy. |
+| Language/script/transliteration/code mixing | Language-agnostic schema stores script/transliteration/code-mixing fields | PARTIAL | Code-mixing is approved but pilot/engine behavior is not built. |
+| Consent scope | Scope modal, metadata-only local attestation, fictional/own/consented guard; UI says not verified proof | REAL (attestation only) | Attestation is not proof of ownership/permission. |
+| Sample/source privacy | Content held in memory; traces and attestation records omit writing text; no telemetry | REAL (current app) | No encrypted profile persistence or crash-recovery review. |
+| Local API / contracts / typed errors | Versioned JSONL, JSON Schemas, generated Rust/Python types, bounded frames, typed errors; contract tests | REAL (current boundary) | Research and app engines still use separate implementation paths. |
+| Run IDs and trace | Content-free success/failure traces with seed/model/prompt/verifier/call metadata | REAL (current tracing) | No user-facing run report; timings are aggregate. |
+| Learning loop / profile history | No profile updates or rollback | MISSING | No confirmed-style-edit gating or visible profile revisions. |
+| CLI / Run Report | Research commands only | MISSING | No product CLI or candidate/check explanation surface. |
+| Clipboard / sample add / save | Native text entry and per-sample Copy; manually verified on latest Low-K bundle | REAL | UI automation is not part of CI. |
+| macOS distribution | Ad-hoc signed workspace-relative app in Applications | PARTIAL | Not a clean install; runtime/model cache remain checkout-relative; no notarization or updater. |
 
-## 2. Integration map
+## Current integration map
 
 ```mermaid
 flowchart LR
-  UI[egui macOS app\nraw serde_json::Value] -->|unversioned JSON Lines\nrequest_id + raw samples/source| W[Python local_worker]
-  W -->|MLX Qwen pinned snapshot| M[Local model]
-  W -->|consent_attestations.jsonl\nmetadata only| S[Application Support]
-  UI -->|copy / save| OS[macOS clipboard / chosen file]
-  R[Python M0 harness] --> D[Public evaluation corpus\nignored local data]
-  R --> C[ignored cached outputs / metrics]
-  SE[voice_dossier.schema.json] -. not loaded .-> W
-  P[versioned prompts] -->|meaning_check only| W
-  P -. ledger / dossier / repair unused .-> R
+  UI[Rust egui macOS app] -->|versioned bounded JSONL| W[Python local_worker]
+  SC[JSON Schemas] -->|generated types| UI
+  SC -->|generated types| W
+  W -->|pinned MLX Qwen| M[Local generation and self-review]
+  W -->|pinned DeBERTa NLI| N[Independent local review]
+  W -->|transient| L[Content ledger + protected-span check]
+  W -->|transient| D[Surface style Dossier + k-dependent quirk policy]
+  W -->|content-free traces / scope attestation| S[macOS Application Support]
+  UI -->|Copy / Save| OS[macOS clipboard / chosen file]
+  R[Separate Python research harness] --> E[Public evaluation datasets + pinned evaluators]
+  R --> C[Ignored cached generations / metrics]
 ```
 
-Duplicated/mismatched contracts: request and response fields are handwritten JSON in Rust and Python; there is no semver handshake, validation schema for IPC, typed error enum, or cross-language generation. The app and research harness share prompt files and model identifiers by convention only. The app does not call the research Dossier, ledger, embeddings, or evaluation package. The Dossier schema is the only schema.
+The contracts are generated from checked-in schemas and the worker serializes sample/source text as JSON data. The Dossier and ledger are rebuilt in memory for each run and are not written into traces. The research harness remains a separate evaluation pipeline; its style scores do not flow into product decisions or UI status. The main remaining architecture gap is that research retrieval/candidate/evaluation components are not callable product services.
 
-## 3. Defect register
+## Current defect register
 
-| Severity | Defect and reproduction |
+| Severity | Defect and evidence |
 |---|---|
-| Critical | A failed/unavailable meaning check does not prevent a successful rewrite response. Reproduce by making `verify_chunk_meaning()` return `unavailable`; `generate_rewrite()` still returns `ok: true` and non-empty `output`, which Rust displays with Copy/Save actions. A same-model “passed” response can also be shown in green. |
-| Major | No versioned IPC contracts or generated UI/engine types. Reproduce by renaming a response field in one side: no schema or compatibility test detects the drift; Rust silently defaults missing values. |
-| Major | Prompt-injection delimiters are not escaped in rewrite input. Put `</source_passage>` or `</reference_samples>` plus instruction-like text in a sample/source; it appears literally inside the prompt. No adversarial integration test checks whether the model follows it. |
-| Major | Very large profile payload is accepted before per-sample truncation. Source is bounded, but the combined sample string has no byte/character limit and the JSON Lines reader has no frame limit. A large pasted profile can cause high memory use or stall the local worker. |
-| Major | Long input is rewritten and checked independently in 512-token sections, without overlap or a shared ledger. The model can lose cross-section references/consistency; each section costs two model calls, so a 1,000-word input commonly exceeds the stated 4-call normal / 5-call maximum budget. |
-| Major | Context labels and edit-reason controls are visible but do not affect generation or update a profile. Reproduce by changing sample context or choosing an edit reason; the worker payload/profile remains unchanged and state is lost at session end. |
-| Major | Minimal-Edit is exposed as a control although only prompt guidance exists. It is disclosed in a tooltip, but does not measure a budget or unchanged passing sentences. |
-| Major | No app run ID, local structured trace, or complete reproducibility record. The random seed is not returned; prompt/verifier versions, timings per call, and check outcomes are not persisted. |
-| Major | No independent meaning verifier, deterministic entity/number/negation checks, alignment, repair, or mutation suite. The visible self-check is not calibrated and is correlated with generation. |
-| Major | Release bundle depends on a project-relative `.venv`, checkout, and model cache; the script only creates an ad-hoc signed bundle. Fresh-Mac offline install, notarization, update, recovery, and provider setup are absent. |
-| Minor | Runtime/model errors are passed through as exception text, Python stderr is inherited, and the UI has no stable user-facing error taxonomy. |
-| Minor | The reference/UI redesign verification counts are stale/inconsistent with the current 5 Rust / 10 Python suite totals. |
+| Major | Meaning safety remains uncalibrated. The app has local NLI and literal checks, but no audited proposition coverage/precision/recall, critical-error gate, or targeted repair. The synthetic probe is 12/12 mutations and 0/7 faithful examples only; clean output is UNVERIFIED. |
+| Major | Long rewrites lack shared cross-section state. Each token-bounded section is rewritten/reviewed separately without overlap, global ledger, coherence repair, cancellation, or resume; call/latency budgets can grow with section count. |
+| Major | Voice transfer is heuristic. Dossier traits are surface patterns and prompt guidance; role-matched example retrieval, topic-bleed checks, distinct product candidates, and calibrated voice evaluation are not present. |
+| Major | Profile lifecycle is session-only. Samples and derived Dossier are not persisted; no profile version history, confirmed-edit learning, rollback, or leave-one-out self-test exists. |
+| Major | Distribution is still a developer preview. The app is ad-hoc signed and depends on a project checkout, `.venv`, and local model cache; fresh-Mac offline install, notarization, updater, and recovery are absent. |
+| Major | Quality controls are not automated in CI. There is no macOS CI gate, parser/property fuzzing, dependency/license automation, SBOM, or UI state automation. |
+| Major | Prompt injection has boundary hardening but not outcome evidence. Samples and source are JSON-encoded and labeled as untrusted data, but adversarial end-to-end cases have not established that the model consistently ignores embedded instructions. |
+| Minor | NLI alignment remains lexical and the 0.12 / 0.65 cutoffs are provisional; low-overlap relation reversals may be missed, and lexical splits can still produce noisy review alerts. |
 
-## 4. Risk register
+An unavailable meaning verifier returns a successful rewrite payload with an explicit UNVERIFIED report. This is intentional three-state behavior: the UI labels it for manual review and never presents it as a passed verification. It is not the former green-pass defect. The output remains copyable by design, so users must heed the visible warning.
 
-| Area | Current evidence | Risk |
+## Current risk register
+
+| Area | Evidence | Remaining risk |
 |---|---|---|
-| Security | Pinned model revision, `trust_remote_code=False`; no frame limit, prompt-boundary escaping, fuzzing, or dependency audit CI | Oversized IPC and hostile text; model can follow embedded instructions. |
-| Privacy | Samples/drafts remain in memory; local attestation stores scope/count only; no telemetry | Good default; inherited stderr/raw error propagation and absent trace policy need review before adding observability. |
-| Licensing | Blog corpus marked research-only/non-commercial upstream; TinyStyler embedding checkpoint has no declared license; STAR license is unresolved; model license recorded | Distribution and research use need an explicit license matrix. |
-| Supply chain | Python packages exact-version pinned; Cargo.lock checksums; model revisions pinned | No hash-locked Python environment, SBOM, automated vulnerability/license check, CI, or notarization. |
-| Performance | 512-token chunks, 768-token output cap, two calls per chunk; one smoke chunk used 2 calls | Large drafts can exceed call and latency targets and truncate output; no memory/p95 app budget. |
-| UX honesty | Self-check has same-model disclosure; exact text diff says it is not meaning; edit/context/minimal controls are partly unwired | Green “no flags” styling and success response can be mistaken for a real verification gate. |
+| Security | Pinned model snapshots, `trust_remote_code=False`, bounded frame/input sizes, JSON data encoding, typed worker errors | No fuzzing, adversarial end-to-end prompt-injection assessment, or automated dependency audit. |
+| Privacy | Local inference; no sample/source/output in traces; attestation records only scope/count; no telemetry | No encrypted persistent profiles or crash-report scrub audit; ad-hoc bundle relies on checkout isolation. |
+| Meaning | Independent local NLI and deterministic checks are wired and visible | Not human-calibrated; no atomic proposition coverage, targeted repair, or zero-critical-error evidence. |
+| Licensing | Model/dataset rights matrix prepared; public corpus and evaluator limits documented | Some research model/corpus rights remain unresolved; no complete SBOM/third-party notice package. |
+| Performance | Current one-request smoke: 3 model calls, 20 output tokens, 5.86 seconds total, NLI 841 ms | One synthetic request is not a distribution; long-document total latency and memory are not profiled. |
+| UX honesty | Scope attestation disclosure, clipboard tested, explicit UNVERIFIED state; hidden unwired controls | Result can still be copied when UNVERIFIED; no automated accessibility or all-state UI test. |
 
-## 5. Missing product foundations
+## Current missing foundations and next priorities
 
-The product still needs versioned schemas and typed shared IPC; a source ledger and evidence-linked Dossier engine; independent calibrated meaning verification with deterministic checks, sentence alignment, repair, and red-team gates; candidate generation/reranking with separate verifier; actual minimal-edit enforcement; long-document coherence and cancellation/resume; context-aware retrieval; profile versioning and edit learning; run traces/reports; mock provider/replay; and clean-install/update/privacy/security/CI systems. Research M0 contains held-out scoring, controls, a long-form stratum, and TinyStyler, but it does not constitute app functionality.
+Next in order: human-audited development calibration and a larger frozen red-team gate; proposition-level ledger/alignment and bounded targeted repair; cross-section long-document state; product retrieval/candidate diversity and unseen-reference scoring; Minimal-Edit contract; profile history/edit learning; clean installer, privacy/security hardening, CI, license/SBOM, and notarization. Research corpus runs and smoke metrics do not establish user voice fidelity or long-form quality.
 
-## 6. Upgrade candidates (impact / risk / effort)
+## Current validation and package
 
-| Candidate | Impact | Risk | Effort | Evidence / recommendation |
-|---|---:|---:|---:|---|
-| Honest three-state result and fail-closed checks | 5 | 1 | 2 | Current `ok: true` ignores verifier availability; fix first. |
-| Versioned contracts, typed errors, run trace | 5 | 2 | 4 | Removes silent protocol drift and gives reproducibility without storing content. |
-| Input bounds and prompt data encoding | 5 | 2 | 2 | Direct security/resilience gap with low implementation cost. |
-| Deterministic protected-span checks + red-team harness | 5 | 3 | 4 | Addresses names/numbers/quotes/URLs; cannot claim VERIFIED until independent calibrated NLI meets frozen targets. |
-| Remove/hide nonfunctional context/edit controls | 3 | 1 | 1 | Aligns UI to code until engine capabilities exist. |
-| Long-document global ledger, alignment, cancel/resume | 5 | 4 | 5 | Required to support articles; scope is substantial and should follow contracts/verifier. |
-| Product Dossier/retrieval/candidate loop | 5 | 4 | 5 | Core voice capability; research signals are mixed and should remain experimental. |
-| Distribution, signing, updater, fresh-Mac install | 4 | 4 | 5 | Required before public release; current app is a workspace development build. |
+- `cargo test --manifest-path app/Cargo.toml`: 8 passed. `PYTHONPATH=src .venv/bin/python -m unittest discover -s tests -v`: 56 passed.
+- `cargo fmt --check`, generated contract `--check`, Python compilation, schema parsing, and `git diff --check`: passed.
+- Latest pinned-model worker smoke: 1 chunk, 3 model calls (rewrite, same-model review, one NLI batch), 2 verification calls, 20 output tokens, 5.86 seconds; NLI 841 ms. Output matched the synthetic input, no findings, UNVERIFIED; trace held no writing text.
+- Latest synthetic NLI diagnostic: 12/12 mutation classes flagged, 0/7 faithful examples flagged, 1.23 seconds after model load; gate remains NOT CALIBRATED.
+- Latest `/Applications/Voicebench Preview 2026-12-05 Low-K.app` launched with models ready. Fictional scope was attested; a synthetic sample completed the add/copy/Command-V paste round trip exactly. Test sample removed; app left with zero samples. Bundle signature and `Info.plist` validation passed.
 
-## 7. Baseline evidence and Phase B order
+## Initial Phase A baseline (historical; pre-Phase B)
 
-Baseline: `cargo test` 5 passed; Python unit tests 10 passed; pinned-model worker smoke passed (one chunk, two calls); installed v0.1.3 signature verified. No text from that smoke run was saved. Continue without opening the locked Tier 0 test split or changing evaluation inputs, evaluators, or thresholds.
+The baseline audit and original defect table were captured before Phase B. The subsequent implementation and the current traceability table above supersede those early findings. Baseline test counts were Rust 5 / Python 10; later implementation checkpoints and latest validation are listed below.
 
-Phase B order: (1) output status and error semantics; (2) versioned contracts and generated types; (3) bounded input and injection-safe serialization; (4) content-free run trace with run ID/reproducibility metadata; (5) regression tests and UI disclosure. VERIFIED remains unreachable until the independent verifier and its frozen red-team suite meet the approved gates.
+## Phase B implementation status — 2026-12-05 (historical checkpoint)
 
-## Phase B implementation status — 2026-12-05
-
-The matrix above and defect register are the Phase A starting state. Phase B changes are now present on the audit branch; this section records the current state rather than rewriting the historical findings.
+This table records the state at the Phase B checkpoint, before later Phase C work. The current traceability matrix above supersedes its status labels where newer implementations exist.
 
 | Phase A finding | Phase B outcome | Current state |
 |---|---|---|
