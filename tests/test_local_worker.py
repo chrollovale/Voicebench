@@ -189,7 +189,7 @@ class LocalWorkerTests(unittest.TestCase):
             self.assertEqual(response["verification_report"]["candidate_id"], "run-test:candidate-1")
             self.assertEqual(
                 response["verification_report"]["verifier_version"],
-                "meaning_check_v1+deterministic_meaning_guard_v2+nli_v1",
+                "meaning_check_v1+deterministic_meaning_guard_v2+content_ledger_v1+nli_v1",
             )
             self.assertFalse(response["verification_report"]["independent"])
             self.assertFalse(response["verification_report"]["red_team_gate_passed"])
@@ -257,6 +257,7 @@ class LocalWorkerTests(unittest.TestCase):
             self.assertTrue(report["independent"])
             self.assertFalse(report["red_team_gate_passed"])
             self.assertEqual(report["status"], "FLAGGED")
+            self.assertTrue(any(check["check_id"] == "content_ledger_protected_spans" for check in report["checks"]))
             nli_check = next(check for check in report["checks"] if check["check_id"] == "independent_meaning_verifier")
             self.assertEqual(nli_check["status"], "flagged")
             trace = json.loads((Path(temp_dir) / "run_traces.jsonl").read_text(encoding="utf-8").strip())

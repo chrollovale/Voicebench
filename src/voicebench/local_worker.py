@@ -27,6 +27,7 @@ from .contracts import (
     RewriteResult,
     RunTrace,
 )
+from .content_ledger import build_content_ledger, check_protected_span_preservation
 from .meaning_guard import deterministic_meaning_checks, output_status_for_checks
 from .nli_verifier import LocalNliVerifier, VERIFIER_VERSION
 from .storage_migrations import migrate_trace_store
@@ -49,6 +50,7 @@ CONSENT_DISCLOSURE_VERSION = "2026-12-03-v1"
 REWRITE_PROMPT_VERSION = "rewrite_v1"
 MEANING_PROMPT_VERSION = "meaning_check_v1"
 MEANING_GUARD_VERSION = "deterministic_meaning_guard_v2"
+CONTENT_LEDGER_VERSION = "content_ledger_v1"
 MEANING_CHECK_PROMPT_PATH = ROOT / "prompts" / "meaning_check_v1.txt"
 ALLOWED_SCOPES = {
     "My own writing",
@@ -510,6 +512,31 @@ def generate_rewrite(
         verification_results.append({"section": index, **check})
 
     output_text = "\n\n".join(outputs).strip()
+    source_ledger = build_content_ledger(source)
+    protected_span_findings = check_protected_span_preservation(source_ledger, output_text)
+    legacy_span_categories = {
+        "url": "url",
+        "number": "number",
+        "unit": "number or unit",
+        "quote": "quoted text",
+        "code": "code",
+    }
+    protected_span_issues = [
+        issue
+        for issue in protected_span_findings
+        if not any(
+            legacy_category in str(existing.get("category", "")).casefold()
+            and issue["source_evidence"].casefold()
+            in (
+                str(existing.get("source_evidence", ""))
+                + " "
+                + str(existing.get("rewrite_evidence", ""))
+            ).casefold()
+            for span_kind, legacy_category in legacy_span_categories.items()
+            if issue["category"].casefold().startswith(f"protected {span_kind}")
+            for existing in deterministic_issues
+        )
+    ]
     model_issues = [
         {"section": result["section"], **issue}
         for result in verification_results
@@ -520,7 +547,7 @@ def generate_rewrite(
         for result in independent_verification_results
         for issue in result["issues"]
     ]
-    verification_issues = model_issues + independent_issues + deterministic_issues
+    verification_issues = model_issues + independent_issues + deterministic_issues + protected_span_issues
     unavailable_sections = sum(result["status"] == "unavailable" for result in verification_results)
     unavailable_independent_sections = sum(
         result["status"] == "unavailable" for result in independent_verification_results
@@ -572,7 +599,7 @@ def generate_rewrite(
             if independent_available
             else "same-model review + deterministic checks; independent NLI unavailable"
         ),
-        "verifier_version": f"{MEANING_PROMPT_VERSION}+{MEANING_GUARD_VERSION}+nli_v1",
+        "verifier_version": f"{MEANING_PROMPT_VERSION}+{MEANING_GUARD_VERSION}+{CONTENT_LEDGER_VERSION}+nli_v1",
         "independent": independent_available,
         "red_team_gate_passed": False,
         "section_count": len(chunks),
@@ -598,6 +625,16 @@ def generate_rewrite(
                 "status": "flagged" if deterministic_issues else "passed",
                 "version": MEANING_GUARD_VERSION,
                 "details": "Heuristic checks cover URLs, numbers/units, capitalized entities, quotes, code, operators, simple causal relations, and zero-overlap sentence additions/omissions.",
+            },
+            {
+                "check_id": "content_ledger_protected_spans",
+                "status": "flagged" if protected_span_findings else "passed",
+                "version": CONTENT_LEDGER_VERSION,
+                "details": (
+                    f"Built {len(source_ledger['propositions'])} sentence-level candidates and checked "
+                    f"{sum(span['must_preserve'] for span in source_ledger['protected_spans'])} protected spans. "
+                    "Sentence candidates are heuristic and do not constitute atomic proposition extraction."
+                ),
             },
         ],
         "issues": verification_issues,
@@ -644,7 +681,7 @@ def generate_rewrite(
         "top_p": result["top_p"],
         "seed": seed_base,
         "prompt_versions": [REWRITE_PROMPT_VERSION],
-        "verifier_versions": [MEANING_PROMPT_VERSION, MEANING_GUARD_VERSION, VERIFIER_VERSION],
+        "verifier_versions": [MEANING_PROMPT_VERSION, MEANING_GUARD_VERSION, CONTENT_LEDGER_VERSION, VERIFIER_VERSION],
         "source_word_count": len(re.findall(r"\b[\w’'-]+\b", source, flags=re.UNICODE)),
         "profile_sample_count": len(samples),
         "chunk_count": len(chunks),
@@ -746,7 +783,7 @@ def _write_failure_trace(
         "top_p": 0.9,
         "seed": context.get("seed"),
         "prompt_versions": [REWRITE_PROMPT_VERSION],
-        "verifier_versions": [MEANING_PROMPT_VERSION, MEANING_GUARD_VERSION, VERIFIER_VERSION],
+        "verifier_versions": [MEANING_PROMPT_VERSION, MEANING_GUARD_VERSION, CONTENT_LEDGER_VERSION, VERIFIER_VERSION],
         "source_word_count": len(re.findall(r"\b[\w’'-]+\b", source, flags=re.UNICODE)) if isinstance(source, str) else 0,
         "profile_sample_count": len(samples),
         "chunk_count": context.get("chunk_count", 0),

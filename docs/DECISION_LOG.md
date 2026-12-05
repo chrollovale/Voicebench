@@ -82,3 +82,10 @@
 - Ignore low-overlap pairs for contradiction and entailment scoring using a provisional 0.12 lexical-alignment floor. If no pair meets the floor, emit a cautious possible omission/addition alert and disclose that a distant paraphrase could trigger it.
 - Add a multi-sentence exact-copy regression. The 19-case synthetic probe remains 12/12 mutations detected and 0/7 faithful cases flagged. Latest one-request worker smoke: 3 calls total (1 rewrite, 1 same-model review, 1 NLI batch), 2.75 seconds, 165 ms for NLI, 20 output tokens, UNVERIFIED, trace content-free.
 - Keep the operating cutoffs provisional. This smoke and tiny synthetic probe do not replace human calibration or unlock VERIFIED.
+
+## 2026-12-05 — Amendment 010: add heuristic evidence ledger
+
+- Build an in-memory `content_ledger_v1` from the source with one sentence-level candidate per detected sentence, evidence offsets/hashes, and heuristic labels for polarity, modality, hedges, quantifiers, causal markers, stance, and attribution.
+- Add a literal preservation check for dates, numbers, units, URLs, quoted text, code, and Markdown markers. Missing literals are reported with a source sentence pointer; capitalized entity candidates remain nonbinding because name detection is unreliable.
+- This is not atomic semantic proposition extraction, alignment, or coverage. Keep the result uncalibrated, retain UNVERIFIED on clean output, and do not open the locked test set. No ledger text is written to traces.
+- The 2026-12-05 single-request smoke after integration used 3 model calls (rewrite, same-model review, one NLI batch), 2 verification calls, and 20 output tokens; total 3.13 seconds, NLI batch 674 ms. This is descriptive only, not a latency distribution or quality gate.

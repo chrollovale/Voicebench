@@ -69,9 +69,10 @@ The sentence comparison is exact normalized text matching; it does not measure p
 
 ### Latest verification — December 5, 2026
 
-- Rust: 8 tests passed. Python: 38 tests passed.
-- Post-integration pinned-model smoke: one chunk, three model calls (rewrite, same-model review, one NLI inference batch), 20 output tokens, and 2.75 seconds. The NLI batch took 165 ms. Output remained UNVERIFIED; counters matched the response and the trace contained no source or output text.
+- Rust: 8 tests passed. Python: 45 tests passed.
+- Latest post-ledger pinned-model smoke: one chunk, three model calls (rewrite, same-model review, one NLI inference batch), 20 output tokens, and 3.13 seconds. The NLI batch took 674 ms. Output remained UNVERIFIED; counters matched the response and the trace contained no source or output text.
 - Manual `/Applications/Voicebench Preview 2026-12-05.app` check: it launched with the local model ready. Pasting a 26-word fictional sample enabled Add sample; the sample Copy action followed by macOS Command-V reproduced the exact text in a second sample editor. The old installed app was left running and untouched.
+- Latest `/Applications/Voicebench Preview 2026-12-05 Ledger.app` clipboard check: the model loaded, pasting a synthetic fictional sample enabled Add sample, and Copy followed by macOS Command-V reproduced the exact sample in a second editor. The test specimen was removed; no rewrite ran and the session ended with zero samples.
 - Synthetic meaning probe v2: 12/12 mutation classes detected and 0/7 faithful examples flagged. The numeric targets are met on the tiny synthetic set, but the calibrated gate remains NOT CALIBRATED; see `EVALUATION_REPORT.md`.
 
 ### Independent NLI addition — December 5, 2026
@@ -81,3 +82,8 @@ The sentence comparison is exact normalized text matching; it does not measure p
 - The standalone diagnostic scored its 19-case suite in 2.26 seconds after model loading; latency varies with startup and batching. The independent smoke's one NLI batch took 165 ms. Neither is a latency percentile or a production-quality estimate.
 - An initial end-to-end run showed false contradiction alerts between unrelated sentences despite an exact-copy rewrite. A minimum alignment floor and an exact multi-sentence regression case now prevent those low-overlap pairs from producing NLI alerts.
 - First uncached startup may download an additional ~0.74 GB model checkpoint. The release bundle does not include it.
+
+### Content ledger addition — December 5, 2026
+
+- The worker now tracks heuristic sentence candidates and checks literal protected spans, including dates and Markdown markers. The ledger is in-memory and adds no user-text content to traces.
+- It is not semantic proposition extraction, and it has not been calibrated. These checks can miss changed meaning or flag harmless surface edits.

@@ -20,7 +20,9 @@ Model-produced “possible” findings are represented as `major` in the shared 
 
 ## App end-to-end smoke
 
-The post-integration worker smoke used one synthetic fictional-voice request. It completed one source chunk with 1 rewrite call, 1 same-model review call, and 1 independent NLI inference batch (3 model calls total, 2 verification calls), emitted 20 output tokens, and took 2.75 seconds. The response remained **UNVERIFIED**; the trace counters matched and the trace contained no source or output text. The NLI batch took 165 ms. This is one request, not a performance distribution or accuracy evaluation.
+The latest post-ledger worker smoke used one synthetic fictional-voice request. It completed one source chunk with 1 rewrite call, 1 same-model review call, and 1 independent NLI inference batch (3 model calls total, 2 verification calls), emitted 20 output tokens, and took 3.13 seconds. The response remained **UNVERIFIED**; the trace counters matched and the trace contained no source or output text. The NLI batch took 674 ms. This is one request, not a performance distribution or accuracy evaluation.
+
+The worker now builds a transient sentence-level evidence ledger and compares protected literal spans (including dates and Markdown markers) against the output. It provides heuristic candidates and source pointers only; atomic proposition extraction, semantic alignment, coverage/precision/recall, and human calibration remain unimplemented.
 
 ## Limits
 
