@@ -1833,18 +1833,24 @@ impl VoicebenchApp {
                         .and_then(Value::as_array);
                     if let Some(issues) = issues.filter(|issues| !issues.is_empty()) {
                         ui.add_space(tokens::SPACE_2);
+                        ui.label(
+                            egui::RichText::new("Review signals")
+                                .size(12.0)
+                                .strong()
+                                .color(p.ink),
+                        );
                         egui::ScrollArea::vertical()
-                            .max_height(150.0)
+                            .max_height(280.0)
                             .show(ui, |ui| {
-                                for issue in issues {
+                                for (index, issue) in issues.iter().enumerate() {
                                     let section = issue
                                         .get("section")
                                         .and_then(Value::as_u64)
-                                        .unwrap_or(0);
+                                        .map(|value| format!("Section {value}"));
                                     let severity = issue
                                         .get("severity")
                                         .and_then(Value::as_str)
-                                        .unwrap_or("possible");
+                                        .unwrap_or("review");
                                     let issue_color = if severity == "critical" {
                                         p.error
                                     } else {
@@ -1858,15 +1864,102 @@ impl VoicebenchApp {
                                         .get("explanation")
                                         .and_then(Value::as_str)
                                         .unwrap_or("Review this section against the source.");
-                                    ui.label(
-                                        egui::RichText::new(format!(
-                                            "Section {section} · {category}: {explanation}"
-                                        ))
-                                        .size(12.0)
-                                        .color(issue_color),
-                                    );
+                                    let source_evidence = issue
+                                        .get("source_evidence")
+                                        .and_then(Value::as_str)
+                                        .filter(|value| !value.trim().is_empty());
+                                    let rewrite_evidence = issue
+                                        .get("rewrite_evidence")
+                                        .and_then(Value::as_str)
+                                        .filter(|value| !value.trim().is_empty());
+                                    let source_sentence = issue
+                                        .get("source_sentence")
+                                        .and_then(Value::as_u64);
+                                    let rewrite_sentence = issue
+                                        .get("rewrite_sentence")
+                                        .and_then(Value::as_u64);
+
+                                    egui::Frame::new()
+                                        .fill(p.paper)
+                                        .stroke(egui::Stroke::new(1.0, p.border))
+                                        .corner_radius(egui::CornerRadius::same(10))
+                                        .inner_margin(egui::Margin::symmetric(10, 8))
+                                        .show(ui, |ui| {
+                                            ui.horizontal_wrapped(|ui| {
+                                                if let Some(section) = &section {
+                                                    ui.label(
+                                                        egui::RichText::new(section)
+                                                            .size(11.0)
+                                                            .color(p.ink_secondary),
+                                                    );
+                                                }
+                                                ui.label(
+                                                    egui::RichText::new(format!(
+                                                        "{} · {}",
+                                                        category,
+                                                        severity.to_uppercase()
+                                                    ))
+                                                    .size(12.0)
+                                                    .strong()
+                                                    .color(issue_color),
+                                                );
+                                            });
+                                            let location = match (source_sentence, rewrite_sentence) {
+                                                (Some(source), Some(rewrite)) => Some(format!(
+                                                    "Source sentence {source} · rewrite sentence {rewrite}"
+                                                )),
+                                                (Some(source), None) => {
+                                                    Some(format!("Source sentence {source}"))
+                                                }
+                                                (None, Some(rewrite)) => {
+                                                    Some(format!("Rewrite sentence {rewrite}"))
+                                                }
+                                                (None, None) => None,
+                                            };
+                                            if let Some(location) = location {
+                                                ui.label(
+                                                    egui::RichText::new(location)
+                                                        .size(11.0)
+                                                        .color(p.ink_secondary),
+                                                );
+                                            }
+                                            ui.label(
+                                                egui::RichText::new(explanation)
+                                                    .size(12.0)
+                                                    .color(p.ink),
+                                            );
+                                            for (label, evidence) in [
+                                                ("Source", source_evidence),
+                                                ("Rewrite", rewrite_evidence),
+                                            ] {
+                                                if let Some(evidence) = evidence {
+                                                    ui.add_space(tokens::SPACE_1);
+                                                    ui.label(
+                                                        egui::RichText::new(label)
+                                                            .size(10.0)
+                                                            .strong()
+                                                            .color(p.ink_secondary),
+                                                    );
+                                                    ui.label(
+                                                        egui::RichText::new(evidence)
+                                                            .size(12.0)
+                                                            .color(p.ink),
+                                                    );
+                                                }
+                                            }
+                                        });
+                                    if index + 1 < issues.len() {
+                                        ui.add_space(tokens::SPACE_2);
+                                    }
                                 }
                             });
+                        ui.label(
+                            egui::RichText::new(
+                                "Compare each signal with the original. These checks can miss errors or flag harmless rewrites.",
+                            )
+                            .size(11.0)
+                            .color(p.ink_secondary),
+                        );
                     }
                     ui.label(
                         egui::RichText::new(if independent {
