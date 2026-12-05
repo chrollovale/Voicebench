@@ -60,3 +60,10 @@
 - Extend the review guard with capitalized entity spans, simple causal-relation reversal patterns, zero-overlap sentence omission/addition signals, and coarse normalization for negation/quantifier operators.
 - Keep the controlled 12-mutation / 7-faithful example set unchanged. v2 detects 12/12 mutations and flags 0/7 faithful examples. The synthetic numeric thresholds are met, but this is not a calibrated red-team gate: examples are tiny and synthetic, checks are lexical heuristics, and the semantic reviewer is still the same model. VERIFIED remains unreachable.
 - Version the check as `deterministic_meaning_guard_v2` and disclose that operator normalization can collapse distinctions.
+
+## 2026-12-05 — Amendment 007: release rights inventory prepared
+
+- Added `DECISIONS_REQUIRED.md` with the exact pinned model/dataset inventory, upstream public license declarations, distribution boundaries, and decisions still open. This is preparation, not a license or product decision.
+- The Blog Authorship Corpus mirror declares Apache-2.0, while the original corpus page states non-commercial research use. Keep the corpus evaluation-only, do not redistribute text or train product models on it, and resolve the rights conflict before commercial use.
+- Keep Style-Embedding and STAR local/research-only because no license declaration was visible on their model cards at inspection. The app's Rust package declares MIT, but there is no top-level repository license; do not infer a repository-wide license.
+- The code-mixing pilot remains approved for after M2. No Phase G distribution or commercialization gate is closed by this inventory; a full dependency/SBOM review remains outstanding.

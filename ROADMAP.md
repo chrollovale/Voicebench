@@ -30,7 +30,5 @@ This roadmap records unfinished work from the approved specification. A schema o
 
 ## Decisions to prepare
 
-- License options and implications.
-- “Voicebench” name/trademark clearance.
-- Whether paid services are ever in scope.
-- Model, evaluator, dataset, and dependency license matrix before redistribution.
+- Repository license, name clearance, hosted-service scope, and release inventory are prepared in [Release decisions and rights matrix](docs/DECISIONS_REQUIRED.md); none has been selected here.
+- Resolve source-corpus terms and complete a third-party notices/SBOM review before redistribution or commercialization.
