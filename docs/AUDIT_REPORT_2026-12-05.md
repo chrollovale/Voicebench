@@ -87,7 +87,7 @@ Next in order: human-audited development calibration and a larger frozen red-tea
 - `cargo fmt --check`, generated contract `--check`, Python compilation, schema parsing, and `git diff --check`: passed.
 - Latest pinned-model worker smoke: 1 chunk, 3 model calls (rewrite, same-model review, one NLI batch), 2 verification calls, 20 output tokens, 6.31 seconds; NLI 752 ms. Output matched the synthetic input, no findings, UNVERIFIED; trace held no writing text.
 - Latest synthetic NLI diagnostic: 12/12 mutation classes flagged, 0/7 faithful examples flagged, 1.23 seconds after model load; gate remains NOT CALIBRATED.
-- Latest `/Applications/Voicebench Preview 2026-12-05 Dates.app` launched with the on-device model ready and showed zero samples. The fictional-voice scope view and its “not verified proof” disclosure were visible; no sample or rewrite was submitted. The distinct bundle signature and `Info.plist` validation passed. The prior Low-K build separately passed the synthetic add/copy/Command-V exact-text round trip.
+- Latest `/Applications/Voicebench Preview 2026-12-05 Dates.app` launched with the on-device model ready. Its fictional-voice scope and “not verified proof” disclosure were visible. A 10-word synthetic sample was added, copied with the app’s Copy action, and pasted with Command-V into a second sample editor; the text matched exactly. The test sample was removed, leaving zero samples, and no rewrite ran. The distinct bundle signature and `Info.plist` validation passed.
 
 ## Initial Phase A baseline (historical; pre-Phase B)
 
