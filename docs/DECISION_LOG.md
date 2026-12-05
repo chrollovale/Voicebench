@@ -160,3 +160,9 @@
 - Keep the source passage authoritative. Treat contract labels as a checklist, not new facts, and preserve polarity, tense/time, future-prediction status, conditions, modality, qualifications, attribution, actors, entity/title identity, and complete output. Do not add another model call or persist the contract.
 - Extend the deterministic review with conditional, counterfactual, permanent/temporary scope, incomplete-ending, and high-overlap sentence-initial-name signals. The single-name rule requires close lexical context so ordinary sentence-openers are not treated as entities. These are major review signals only.
 - Development diagnostic on the supplied 32-item M0 labels: 8/8 critical items alert; 16/23 items labeled no critical error alert, one more than the prior deterministic guard. Synthetic probe: 20/20 injected mutations detected and 0/9 faithful examples flagged. These are not independent calibration; keep all gates and thresholds unchanged, and keep the test split locked.
+
+## 2026-12-05 — Amendment 020: fail-closed source fallback
+
+- If a section receives an explicit critical finding or fails the protected-literal check for dates, numbers, units, URLs, quotes, code, or Markdown markers, restore its source wording instead of returning the candidate.
+- Keep the run FLAGGED and retain findings with an explicit note that they describe the discarded candidate. Do not treat source fallback as a passing verification result.
+- Measure fallback frequency and harmless-formatting false fallbacks on the development set before tuning this policy. Do not inspect the locked test split or change thresholds in this amendment.

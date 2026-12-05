@@ -569,8 +569,9 @@ class LocalWorkerTests(unittest.TestCase):
             self.assertEqual(response["verification_report"]["candidate_id"], "run-test:candidate-1")
             self.assertEqual(
                 response["verification_report"]["verifier_version"],
-                "meaning_check_v1+deterministic_meaning_guard_v3+content_ledger_v3+nli_v1+targeted_repair_v1",
+                "meaning_check_v1+deterministic_meaning_guard_v3+content_ledger_v3+nli_v1+targeted_repair_v1+source_fidelity_fallback_v1",
             )
+            self.assertEqual(response["output"], request["source_text"])
             self.assertFalse(response["verification_report"]["independent"])
             self.assertFalse(response["verification_report"]["red_team_gate_passed"])
             self.assertIn("Number", [issue["category"] for issue in response["verification_report"]["issues"]])
@@ -606,16 +607,21 @@ class LocalWorkerTests(unittest.TestCase):
             "intensity": "Light",
             "minimal_edit": False,
             "profile_text": "First sample.\n--- SAMPLE ---\nSecond sample.\n--- SAMPLE ---\nThird sample.",
-            "source_text": "The garden opens at 9 on Saturday.\n\nThe gate closes at dusk.",
+            "source_text": "The garden opens on Saturday.\n\nThe gate closes at dusk.",
         }
-        original_rewrite = "The garden opens at 10 on Saturday.\n\nThe gate closes at dusk."
-        expected = "The garden opens at 9 on Saturday.\n\nThe gate closes at dusk."
-        repair = '{"repairs":[{"sentence_index":1,"replacement_sentence":"The garden opens at 9 on Saturday.","unresolved":false}]}'
+        original_rewrite = "The garden will open on Saturday.\n\nThe gate closes at dusk."
+        expected = "The garden opens on Saturday.\n\nThe gate closes at dusk."
+        initial_review = (
+            '{"status":"review","issues":[{"severity":"major","category":"Tense",'
+            '"source_evidence":"opens","rewrite_evidence":"The garden will open on Saturday.",'
+            '"explanation":"The rewrite changes the stated tense."}]}'
+        )
+        repair = '{"repairs":[{"sentence_index":1,"replacement_sentence":"The garden opens on Saturday.","unresolved":false}]}'
         with tempfile.TemporaryDirectory() as temp_dir:
             with (
                 patch("voicebench.local_worker.generate", side_effect=[
                     original_rewrite,
-                    '{"status":"pass","issues":[]}',
+                    initial_review,
                     repair,
                     '{"status":"pass","issues":[]}',
                 ]),
@@ -677,12 +683,60 @@ class LocalWorkerTests(unittest.TestCase):
         self.assertEqual(generate_mock.call_count, 2)
         self.assertEqual(response["output_status"], "FLAGGED")
         self.assertIn("critical", [issue["severity"] for issue in response["verification_report"]["issues"]])
-        self.assertEqual(response["output"], "The garden opens at 10 on Saturday.")
+        self.assertEqual(response["output"], "The garden opens at 9 on Saturday.")
+        self.assertIn("discarded candidates", response["verification_report"]["summary"])
+        critical_issue = next(
+            issue for issue in response["verification_report"]["issues"]
+            if issue["severity"] == "critical"
+        )
+        self.assertIn("Discarded rewrite candidate", critical_issue["explanation"])
+        fallback_check = next(
+            check for check in response["verification_report"]["checks"]
+            if check["check_id"] == "source_fidelity_fallback"
+        )
+        self.assertEqual(fallback_check["status"], "flagged")
+        self.assertIn("1 section", fallback_check["details"])
         repair_check = next(
             check for check in response["verification_report"]["checks"]
             if check["check_id"] == "targeted_sentence_repair"
         )
         self.assertEqual(repair_check["status"], "unavailable")
+
+    def test_protected_literal_mismatch_restores_source_section(self) -> None:
+        request = {
+            "schema_version": "1.0.0", "api_version": "1.0.0", "type": "rewrite",
+            "request_id": 97, "scope": "Fictional voice", "attested": True,
+            "intensity": "Light", "minimal_edit": False,
+            "profile_text": "First sample.\n--- SAMPLE ---\nSecond sample.\n--- SAMPLE ---\nThird sample.",
+            "source_text": "The report says 9 people arrived.",
+        }
+        with tempfile.TemporaryDirectory() as temp_dir:
+            with (
+                patch("voicebench.local_worker.generate", side_effect=[
+                    "The report says nine people arrived.",
+                    '{"status":"pass","issues":[]}',
+                ]) as generate_mock,
+                patch("voicebench.local_worker.make_sampler", return_value=object()),
+                patch("voicebench.local_worker.mx.random.seed"),
+            ):
+                response = generate_rewrite(
+                    request, object(), WordTokenizer(), object(), progress=lambda _: None,
+                    support_dir=Path(temp_dir), run_id="run-literal-fallback",
+                    independent_verifier=PassingVerifier(),
+                )
+        self.assertEqual(response["output"], request["source_text"])
+        self.assertEqual(generate_mock.call_count, 2)
+        self.assertEqual(response["output_status"], "FLAGGED")
+        self.assertTrue(any(
+            "Protected number missing or changed" in issue["category"]
+            and "Discarded rewrite candidate" in issue["explanation"]
+            for issue in response["verification_report"]["issues"]
+        ))
+        fallback_check = next(
+            check for check in response["verification_report"]["checks"]
+            if check["check_id"] == "source_fidelity_fallback"
+        )
+        self.assertEqual(fallback_check["status"], "flagged")
 
     def test_independent_nli_review_is_counted_but_never_opens_verified_gate(self) -> None:
         class FakeVerifier:

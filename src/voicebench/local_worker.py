@@ -59,6 +59,7 @@ CONTENT_LEDGER_VERSION = "content_ledger_v3"
 MEANING_CHECK_PROMPT_PATH = ROOT / "prompts" / "meaning_check_v1.txt"
 TARGETED_REPAIR_PROMPT_VERSION = "targeted_repair_v1"
 TARGETED_REPAIR_PROMPT_PATH = ROOT / "prompts" / "targeted_repair_v1.txt"
+SOURCE_FIDELITY_FALLBACK_VERSION = "source_fidelity_fallback_v1"
 MINIMAL_EDIT_VERSION = "minimal_edit_sentence_v1"
 MINIMAL_EDIT_CLASSIFIER_PROMPT_VERSION = "minimal_edit_fit_v1"
 MINIMAL_EDIT_REWRITE_PROMPT_VERSION = "minimal_edit_rewrite_v2"
@@ -1086,6 +1087,11 @@ def generate_rewrite(
     verification_results: list[dict[str, Any]] = []
     independent_verification_results: list[dict[str, Any]] = []
     deterministic_issues: list[dict[str, Any]] = []
+    candidate_protected_span_issues: list[dict[str, Any]] = []
+    discarded_candidate_sections: set[int] = set()
+    source_fidelity_fallback_count = 0
+    critical_fallback_count = 0
+    protected_span_fallback_count = 0
     minimal_locked_sentence_indices: dict[int, set[int]] = {}
     repair_attempt_count = 0
     repair_applied_count = 0
@@ -1162,9 +1168,15 @@ def generate_rewrite(
         prompt_token_total = context["prompt_token_count"]
         verifier_output_token_total = context["verification_output_token_count"]
         context["latency_seconds"] = round(time.perf_counter() - started, 2)
+        chunk_protected_span_findings = check_protected_span_preservation(
+            build_content_ledger(chunk), output
+        )
         issue_groups = chunk_review_issues(review, index)
         issues_before_repair = (
-            issue_groups["model"] + issue_groups["independent"] + issue_groups["deterministic"]
+            issue_groups["model"]
+            + issue_groups["independent"]
+            + issue_groups["deterministic"]
+            + [{"section": index, **issue} for issue in chunk_protected_span_findings]
         )
         if issues_before_repair:
             target_indices, repair_failures = map_targeted_repair_failures(output, issues_before_repair)
@@ -1178,7 +1190,19 @@ def generate_rewrite(
                 ]
                 repair_failures = [failure_by_index[target] for target in target_indices]
             has_critical_issue = any(issue.get("severity") == "critical" for issue in issues_before_repair)
-            if has_critical_issue or review["independent"]["status"] == "unavailable" or not target_indices:
+            if has_critical_issue or chunk_protected_span_findings:
+                # Do not expose a candidate that tripped a high-risk check. Keep its
+                # findings for review, but restore this section to the exact source.
+                output = chunk
+                source_fidelity_fallback_count += 1
+                critical_fallback_count += int(has_critical_issue)
+                protected_span_fallback_count += int(bool(chunk_protected_span_findings))
+                discarded_candidate_sections.add(index)
+                candidate_protected_span_issues.extend(
+                    {"section": index, **issue} for issue in chunk_protected_span_findings
+                )
+                repair_skipped_count += 1
+            elif review["independent"]["status"] == "unavailable" or not target_indices:
                 repair_skipped_count += 1
             elif repair_attempt_count >= MAX_TARGETED_REPAIRS_PER_REQUEST:
                 repair_skipped_count += 1
@@ -1290,7 +1314,19 @@ def generate_rewrite(
         for result in independent_verification_results
         for issue in result["issues"]
     ]
-    verification_issues = model_issues + independent_issues + deterministic_issues + protected_span_issues
+    verification_issues = (
+        model_issues
+        + independent_issues
+        + deterministic_issues
+        + protected_span_issues
+        + candidate_protected_span_issues
+    )
+    for issue in verification_issues:
+        if issue.get("section") in discarded_candidate_sections:
+            issue["explanation"] = (
+                "Discarded rewrite candidate; the original source text was restored for this section. "
+                + str(issue.get("explanation", "Review this finding against the source."))
+            )
     unavailable_sections = sum(result["status"] == "unavailable" for result in verification_results)
     unavailable_independent_sections = sum(
         result["status"] == "unavailable" for result in independent_verification_results
@@ -1342,7 +1378,14 @@ def generate_rewrite(
     if repair_rollback_count:
         meaning_summary += " A repair attempt failed validation or re-check, so the original rewrite text was retained."
     if repair_skipped_count:
-        meaning_summary += " Some findings were left unresolved or could not be safely targeted; the original text was retained."
+        meaning_summary += " Some findings were not auto-repaired; review the remaining rewrite against the source."
+    if source_fidelity_fallback_count:
+        meaning_summary += (
+            f" Restored exact source wording for {source_fidelity_fallback_count} section(s) after "
+            f"{critical_fallback_count} critical finding(s) and {protected_span_fallback_count} "
+            "protected-literal mismatch(es). Evidence for those sections describes discarded candidates; "
+            "the result remains FLAGGED."
+        )
     nli_call_count = sum(result["call_count"] for result in independent_verification_results)
     nli_pair_count = sum(result["pair_count"] for result in independent_verification_results)
     nli_latency_ms = sum(result["latency_ms"] for result in independent_verification_results)
@@ -1416,12 +1459,24 @@ def generate_rewrite(
         },
         {
             "check_id": "content_ledger_protected_spans",
-            "status": "flagged" if protected_span_findings else "passed",
+            "status": "flagged" if protected_span_findings or protected_span_fallback_count else "passed",
             "version": CONTENT_LEDGER_VERSION,
             "details": (
                 f"Built {len(source_ledger['propositions'])} sentence-level candidates and checked "
                 f"{sum(span['must_preserve'] for span in source_ledger['protected_spans'])} protected spans. "
+                f"{protected_span_fallback_count} candidate section(s) had a protected-literal mismatch and were restored to source. "
                 "Sentence candidates are heuristic and do not constitute atomic proposition extraction."
+            ),
+        },
+        {
+            "check_id": "source_fidelity_fallback",
+            "status": "flagged" if source_fidelity_fallback_count else "passed",
+            "version": SOURCE_FIDELITY_FALLBACK_VERSION,
+            "details": (
+                f"Restored exact source wording for {source_fidelity_fallback_count} section(s): "
+                f"{critical_fallback_count} after an explicit critical finding and "
+                f"{protected_span_fallback_count} after a protected-literal mismatch. "
+                "Findings for restored sections refer to discarded candidates. This fallback is not a guarantee of meaning preservation."
             ),
         },
         {
@@ -1437,7 +1492,7 @@ def generate_rewrite(
                 f"rolled back {repair_rollback_count}, skipped {repair_skipped_count}; "
                 f"at most {MAX_TARGETED_REPAIRS_PER_REQUEST} repair calls per request. "
                 "A repair is retained only when the same-model review, independent NLI, and deterministic checks all pass; "
-                "critical findings are never auto-repaired."
+                "critical findings and protected-literal mismatches restore the source section and are never auto-repaired."
             ),
         },
     ]
@@ -1467,7 +1522,7 @@ def generate_rewrite(
         })
 
     verifier_version = (
-        f"{MEANING_PROMPT_VERSION}+{MEANING_GUARD_VERSION}+{CONTENT_LEDGER_VERSION}+nli_v1+{TARGETED_REPAIR_PROMPT_VERSION}"
+        f"{MEANING_PROMPT_VERSION}+{MEANING_GUARD_VERSION}+{CONTENT_LEDGER_VERSION}+nli_v1+{TARGETED_REPAIR_PROMPT_VERSION}+{SOURCE_FIDELITY_FALLBACK_VERSION}"
         + (f"+{MINIMAL_EDIT_VERSION}" if minimal_edit else "")
     )
     verification_report = {
