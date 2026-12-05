@@ -62,6 +62,14 @@ The model files are a quantized MLX conversion from [Qwen2.5-1.5B-Instruct](http
 
 The product must state that consent is a recorded attestation, not verified proof. That attestation does not independently establish that the uploader owns or has permission to use the writing samples.
 
+## What works, what is experimental, and what is not built
+
+- **Works:** local pinned-model rewriting; separate sample and source inputs; prompt intensity; copy/save; sample scope attestation; bounded versioned local IPC; content-free run traces; same-model review plus deterministic literal checks; honest FLAGGED/UNVERIFIED output.
+- **Experimental:** voice transfer quality; same-model meaning review; short-blog and small long-form research results; the synthetic meaning mutation probe. The probe currently detects 8/12 mutation classes and flags 2/7 faithful examples, so its proposed gate fails.
+- **Not built:** independent calibrated verifier, proposition ledger, sentence alignment, critical-error repair, Dossier extraction, retrieval, multi-candidate reranking, measured Minimal-Edit, long-document global coherence/resume, edit learning, encrypted storage, and a clean-Mac installer/updater.
+
+See [Architecture](ARCHITECTURE.md), [Security](SECURITY.md), [Privacy](PRIVACY.md), [How Voicebench judges meaning and voice](docs/MEANING_AND_VOICE.md), [Evaluation report](docs/EVALUATION_REPORT.md), and [Roadmap](ROADMAP.md).
+
 ## macOS application prototype
 
 Build the Rust desktop shell and local MLX worker into `dist/Voicebench.app`:
@@ -73,4 +81,8 @@ cd .. && ./scripts/package_macos.sh
 open dist/Voicebench.app
 ```
 
-The app uses the project's `.venv` and pinned model cache, so keep the bundle inside this project folder. Input samples, article text, and rewrites stay in memory and are not saved; the app writes only a local consent-attestation record. First-time model setup may download the pinned model weights, but article text is not sent to a hosted inference service. Each generated section receives a second-pass meaning check from the same local Qwen model. The check can flag possible changes but is not independent and cannot guarantee correctness; review every result. Sentence-level Minimal-Edit checking remains unimplemented. For a portable release, the Python runtime, MLX dependencies, and model would need an installer/first-run setup rather than the current workspace-relative development bundle.
+The app uses the project's `.venv` and pinned model cache, so keep the bundle inside this project folder. Samples, article text, and rewrites stay in memory. The app stores a local consent-attestation record and a content-free run trace in Application Support; the trace contains model settings, seed, counts, status, and latency, never sample, draft, rewrite, or excerpt text. First-time model setup may download the pinned model weights, but article text is not sent to a hosted inference service.
+
+Each generated section receives a second-pass meaning review from the same local Qwen model plus deterministic checks for URLs, digit-form numbers, number/unit pairs, quoted spans, code, negation, modality, and quantifiers. A flagged item is reported as **FLAGGED**. A clean or unavailable review is **UNVERIFIED** because the model is not independent and the checks are not calibrated. This build never reports **VERIFIED**. The checks do not cover entity substitutions, causal reversals, proposition omissions/additions, or all paraphrases; review every result. Minimal-Edit, sample context offsets, and profile learning are not exposed because their engine behavior is not implemented.
+
+The local JSON Lines protocol is version `1.0.0`. Contract schemas live in `schemas/`; `scripts/generate_contract_types.py` generates the Python and Rust types. Run it after schema edits, and `cargo test` fails during build if generated types are stale. The versioned trace-store migration can be rolled back without changing consent attestations. For a portable release, the Python runtime, MLX dependencies, and model still need an installer/first-run setup rather than the current workspace-relative development bundle.

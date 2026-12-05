@@ -1,0 +1,36 @@
+# Roadmap
+
+This roadmap records unfinished work from the approved specification. A schema or UI label is not evidence that an engine capability exists.
+
+## P0 — before any trust or release claim
+
+- Build a real source ledger, sentence alignment, entity/date/unit normalization, proposition coverage and added-claim checks.
+- Integrate an independent local verifier; calibrate it on human-audited development data and keep the locked test split untouched until thresholds are frozen.
+- Expand the mutation suite and improve recall and faithful-paraphrase false flags to the proposed targets; do not expose VERIFIED before that gate passes.
+- Add bounded targeted repair and a hard critical-error gate; unresolved issues must preserve the source span and remain visible.
+- Add migration atomicity, crash/recovery, malformed-frame and parser-fuzz tests.
+
+## Core product
+
+- Evidence-linked Dossier extraction with confidence states, contradictions, version history, and rollback.
+- Local rhetorical-role retrieval, topic-swap and phrase-bleed checks, k-dependent quirk budget/ablations, and interval coverage/sharpness.
+- Separate rewrite candidate calls with measured diversity and distinct reranking/evaluation verifiers.
+- Implement Minimal-Edit as a measured constraint; record unchanged passing sentence rates by source type. Map intensity levels to documented, evaluated parameters.
+- Long-document overlap, global ledger, cross-section coherence, streaming, cancellation, and resume.
+- Confirmed edit classification, explainable profile changes, and next-best-sample active learning.
+- Provider interface, mock/replay mode, consent before any remote text transfer, keychain storage, timeout/retry policy, and cost/latency tracking.
+- Leave-one-sample-out self-test and an observable Run Report/CLI/API.
+
+## Hardening and distribution
+
+- Encrypt sensitive local data with a Keychain-held key; add deletion and export/import flows with an honest secure-delete policy.
+- Add macOS CI, dependency/license audits, coverage, SBOM, accessibility/keyboard/VoiceOver checks, Unicode/RTL/code/table tests, and a 5,000-word responsiveness budget.
+- Bundle the runtime/model, build for clean offline install, add crash recovery, Developer ID signing, notarization, and signed updates.
+- Complete the code-mixing pilot after M2 and keep its result separate from English-first measurements.
+
+## Decisions to prepare
+
+- License options and implications.
+- “Voicebench” name/trademark clearance.
+- Whether paid services are ever in scope.
+- Model, evaluator, dataset, and dependency license matrix before redistribution.

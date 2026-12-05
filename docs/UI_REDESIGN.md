@@ -31,11 +31,10 @@ The layout keeps the roomy macOS sidebar and soft surfaces from the user's refer
 8. **Visuals:** Kept the input and output themselves as the product visual; no generated image is needed for this editor.
 9. **Motion:** Added no decorative motion. The local rewrite status remains the only changing state.
 
-## Verification
+## Verification at the earlier UI implementation pass
 
-- `cargo test --manifest-path app/Cargo.toml`: 2 tests passed.
-- `PYTHONPATH=src .venv/bin/python -m unittest discover -s tests -v`: 6 tests passed during the app build.
-- `PYTHONPATH=src .venv/bin/python scripts/smoke_app_worker.py`: local rewrite, model revision, progress, attestation recording, and no saved generated text passed during the app build.
+- The earlier UI pass reported 2 Rust and 6 Python tests; these are historical counts, not the current suite totals.
+- The earlier pinned-model smoke reported 3.21 seconds; this is a historical run, not the current smoke measurement.
 - macOS bundle verification: `codesign --verify --deep --strict --verbose=2 dist/Voicebench.app` and `plutil -lint dist/Voicebench.app/Contents/Info.plist`.
 
 This audit-and-pass approach was adapted from **Unslop by Damir Sokolovsky**, licensed under CC BY 4.0: [heydamir/unslop](https://github.com/heydamir/unslop).
@@ -47,10 +46,10 @@ The shipped app now uses a calm writing-studio direction: a warm paper canvas, r
 ### Screens and controls
 
 - The persistent sidebar switches between **Voice profile**, **Your draft**, and **Rewrite result**. Compact widths retain the same destinations with drawn icons and accessible button labels.
-- The voice profile contains separate specimen cards with user-selected context, derived word and sentence counts, and a rhythm display. It accepts up to ten pasted or dropped local `.txt` and `.md` files (1 MB each).
-- The draft stage explains that the source supplies facts and meaning. The control dock names the **Light / Standard / Full** intensity and **Keep edits minimal** option and shows why rewrite is unavailable.
+- The voice profile contains separate specimen cards with derived word and sentence counts and a rhythm display. It accepts up to ten pasted or dropped local `.txt` and `.md` files (1 MB each). Context tags are hidden because the engine does not consume context offsets.
+- The draft stage explains that the source supplies facts and meaning. The control dock names **Light / Standard / Full** prompt intensity and shows why rewrite is unavailable. Minimal-Edit is hidden until it has sentence-level checks and a measured contract.
 - Results can be edited, copied, or saved to a local `.txt` file. Rewrite, Changes, and Original views share the source snapshot used for that rewrite. Changes marks exact sentence matches and explicitly says it is a text comparison, not a meaning check.
-- Each generated section receives a second-pass meaning check from the same local model. The result panel shows flagged differences and marks the check stale if the user edits the draft afterward.
+- Each generated section receives a same-model second-pass review plus deterministic literal checks. The result panel shows **FLAGGED** or **UNVERIFIED** and marks the result stale if the user edits it. This build cannot return **VERIFIED**.
 - Native text fields use the macOS system clipboard for copy and paste; each specimen card also has a **Copy** action for the complete sample text.
 - Long pasted samples scroll inside a bounded editor so the dialog's **Add sample** and **Cancel** actions stay visible.
 - First use asks whether samples are the user's own, explicitly consented, or fictional. Switching scope clears the previous checkbox. The interface says the attestation is a local record and not verified proof. Starting a new voice asks before clearing current work.
@@ -58,13 +57,18 @@ The shipped app now uses a calm writing-studio direction: a warm paper canvas, r
 
 ### Evidence and limits
 
-All sample metrics are computed from text in the app. No personality traits or Dossier are shown. The meaning check is a same-model review, not an independent verifier or a guarantee; edited output is marked as unchecked. The edit-reason prompt appears only after the user edits generated text. The local worker request adds a meaning-check result while preserving the sample delimiter contract.
+All sample metrics are computed from text in the app. No personality traits or Dossier are shown. The same-model review and literal checks are not independent or calibrated; edited output is marked as unchecked. The session-only edit-reason prompt was removed because it had no profile-learning effect. The local worker request uses a versioned generated contract.
 
-The sentence comparison is exact normalized text matching; it does not measure proposition preservation. The same-model second pass can flag discrepancies, but it is not independent and can miss facts. The app remains local-first and has no profile persistence; closing the app ends the in-memory session. Drag and drop is supported for sample files, while source drafts can be pasted into the editor. A dropped-file preview is not currently used.
+The sentence comparison is exact normalized text matching; it does not measure proposition preservation. The same-model second pass and literal checks can flag discrepancies, but can miss entity, causal, and proposition-level errors. A local content-free trace records reproducibility metadata; it does not store sample, draft, rewrite, or excerpt text. The app has no profile persistence; closing the app ends the in-memory session. Drag and drop is supported for sample files, while source drafts can be pasted into the editor. A dropped-file preview is not currently used.
 
-### Verification for this pass
+### Verification for the December 3 pass
 
-- Rust UI/contract tests: 5 passed, including render coverage for all three stages at three window sizes in both themes (18 combinations).
-- Python worker tests: 10 passed.
-- Local worker smoke: passed with the pinned model, one rewrite call and one meaning-check call; the check passed and total reported latency was 3.21 seconds in this run.
+- The December 3 pass reported the then-current Rust and Python test totals; see Phase B validation in `AUDIT_REPORT_2026-12-05.md` for the latest results.
+- Its local worker smoke used one rewrite call and one meaning-check call, returned UNVERIFIED, and reported 3.21 seconds.
 - macOS packaging and signing: passed; separate visual inspection is recorded after launch.
+
+### Latest verification — December 5, 2026
+
+- Rust: 8 tests passed. Python: 28 tests passed.
+- Pinned-model smoke: one chunk, two calls, 2.10 seconds; output UNVERIFIED; trace call/token counters matched the response and no user text was present.
+- Synthetic meaning probe: 8/12 mutation classes detected and 2/7 faithful examples flagged. The proposed gate failed; see `EVALUATION_REPORT.md`.

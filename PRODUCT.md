@@ -20,20 +20,20 @@ A local-first, consent-scoped writing assistant. Samples provide style evidence;
 
 ## Operating Context
 
-One person works in a native macOS window: choose the profile scope, attest, paste sample blocks separated by `--- SAMPLE ---`, paste a draft, choose rewrite intensity and minimal-edit guidance, run a rewrite, review the result, and copy it.
+One person works in a native macOS window: choose the profile scope, attest, paste sample blocks separated by `--- SAMPLE ---`, paste a draft, choose prompt intensity, run a rewrite, review the result, and copy it.
 
 ## Capabilities and Constraints
 
 - Approved profile scopes are the user's own writing, explicitly consented writing, and fictional voices. Public dataset authors are for evaluation only.
 - English is the evaluation and app baseline. Code-mixing is a real use case, with a small pilot planned after M2.
-- Rewrites run with a pinned local MLX model. Article text, samples, and generated output stay in memory; the app records a local consent attestation with timestamp and scope.
+- Rewrites run with a pinned local MLX model. Article text, samples, and generated output stay in memory; the app records a local consent attestation plus content-free run metadata (settings, seed, counts, status, and latency).
 - Consent is a recorded attestation, not verified proof.
-- Intensity and minimal-edit mode guide the prompt. Each generated section now gets a same-model second-pass meaning check; it is not an independent verifier or a guarantee, and people must review every result. Sentence-level edit classification remains unimplemented.
+- Intensity changes the prompt wording, but it is not a measured style-strength guarantee. Minimal-Edit, sample-context offsets, and edit-learning controls are hidden until their engine behavior exists. Each section receives a same-model second-pass review plus deterministic literal checks. Output status is FLAGGED or UNVERIFIED; this build cannot return VERIFIED. The checks are not independent or calibrated, and people must review every result.
 - The current app bundle relies on the project's Python environment and local model cache; it is not a portable installer.
 
 ## Evidence on Hand
 
-The implementation is in `app/src/main.rs` and `src/voicebench/local_worker.py`; the meaning-check prompt is versioned at `prompts/meaning_check_v1.txt`. The research and evaluation harness is documented in `README.md` and `docs/PHASE3_SPEC.md`. Do not invent user testimonials, performance claims, or meaning-preservation guarantees.
+The implementation is in `app/src/main.rs` and `src/voicebench/local_worker.py`; the meaning-review prompt is versioned at `prompts/meaning_check_v1.txt`. The local API is semver `1.0.0`, with types generated from `schemas/`. The research and evaluation harness is documented in `README.md` and `docs/PHASE3_SPEC.md`. Do not invent user testimonials, performance claims, or meaning-preservation guarantees.
 
 ## Product Principles
 

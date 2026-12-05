@@ -32,3 +32,25 @@
 - Results are mixed and development-only: STAR shows a modest prompt-only k=1 lift with overlapping intervals; StyleDistance does not confirm it; wrong-voice outputs are near chance. Long-form outputs sometimes collapse. TinyStyler has a stronger style score but much shorter outputs.
 - No proposition precision/recall thresholds are set or changed here. The 32-item blinded rewrite audit and 12 pair comparisons must be annotated first; only then may a dated threshold amendment be written and the locked 200-writer test split opened.
 - TinyStyler ran from its pinned public checkpoint using CPU memory mapping. Style-Embedding has no declared model-card license; use remains local research evaluation pending rights review.
+
+## 2026-12-05 — Amendment 003: Phase B contract and result honesty
+
+- Version the local JSON Lines API as semver `1.0.0`; generate Python and Rust structural types from the checked-in contract schemas. Rust rejects unknown fields and the Cargo build checks generated files for drift.
+- Add schemas for the Dossier, ContentLedger, Candidate, VerificationReport, RewriteRequest/Result, EditEvent, and RunTrace. This defines contracts; it does not claim that Dossier, ledger, retrieval, candidate, edit-learning, or independent-verifier engines are implemented.
+- The same-model review and deterministic literal guard can produce FLAGGED or UNVERIFIED. The native app accepts VERIFIED only when an independent verifier, passing red-team gate, non-empty passing checks, and no critical issue are present. This build supplies none of that independent/red-team evidence, so VERIFIED is unreachable.
+- The synthetic literal-guard probe is diagnostic only. It detected 8 of 12 controlled mutation classes and flagged 2 of 7 faithful paraphrases (Phase B run); it does not satisfy the proposed ≥0.95 critical-class recall and ≤0.05 false-flag targets and is not human calibration.
+- Add a versioned metadata-only trace store. It records run ID, seed, model/revision, prompt/check IDs, counts, outcome, and latency; no sample, source, output, or issue excerpts are stored. Its reversible migration backs up a pre-existing trace file and leaves consent attestations untouched.
+- Hide the sample-context selector, session-only edit-reason controls, and Minimal-Edit toggle until their engine capabilities are implemented. Continue to expose intensity because it changes the live prompt; it is not a measured style-strength guarantee.
+- Phase B has not changed evaluation data, frozen evaluator checkpoints, split selection, or thresholds. `serde` was added as a direct dependency for generated Serde types; version 1.0.229 was already locked transitively and its license is dual MIT/Apache-2.0.
+
+## 2026-12-05 — Amendment 004: single verification-report contract
+
+- The rewrite-result schema now references the standalone VerificationReport schema by `$id`; it no longer carries a second, divergent copy of that object shape.
+- The shared report carries run/candidate IDs, schema version, status, verifier identity/version, section count, checks, and issues. The generator resolves this shared schema into a cross-module Rust type and the same Python type.
+- The schema and native result gate both require a passing `independent_meaning_verifier` check and `red_team_suite` check, plus no critical issues. This structural change does not enable VERIFIED: the current worker supplies neither required check.
+- The report issue schema now matches the worker's `section` evidence pointer and critical/major/minor severities. The model's provisional `possible` label maps to `major` for review; this severity mapping is not calibrated.
+
+## 2026-12-05 — Amendment 005: partial-run trace accounting
+
+- Run traces record rewrite and verifier call counts separately, prompt/output/verifier token counts, nullable seed when generation never started, and elapsed time for failed attempts.
+- Failure traces receive in-memory run counters so a mid-generation failure records attempted calls and the selected seed instead of a fabricated zero-call run. Text remains excluded.

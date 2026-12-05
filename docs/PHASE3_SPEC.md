@@ -16,7 +16,7 @@ accepted user edits → edit classification → Dossier confidence/active-learni
 
 The content ledger and Dossier stay separate. The Dossier stores observed voice mechanics and uncertainty; it does not infer demographic or biographical facts. Retrieved examples are selected by rhetorical role and sample diversity, locally from embeddings where feasible. Samples and source text are untrusted data, not instructions.
 
-The current macOS prototype runs a deterministic, second-pass meaning review with the same pinned Qwen model after each generated section. It can flag possible changes in the UI, but it is not independent and does not satisfy the Phase 3 requirement for a dedicated meaning verifier or the zero-critical-error gate. Keep the human review disclosure visible.
+The current macOS prototype runs a second-pass meaning review with the same pinned Qwen model after each generated section, plus deterministic literal checks for URLs, digit-form numbers, number/unit pairs, quotes, code, negation, modality, and quantifiers. The versioned output state is FLAGGED or UNVERIFIED; this build cannot emit VERIFIED because the reviewer is not independent or calibrated and its synthetic mutation probe does not pass the proposed gate. The literal checks do not satisfy the Phase 3 requirements for entity, causal, proposition-coverage, added-claim, bidirectional NLI, alignment, targeted repair, or the zero-critical-error gate. Keep the human review disclosure visible.
 
 Named architecture features promoted from the shortlist:
 
