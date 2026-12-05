@@ -29,6 +29,7 @@ MAX_SENTENCES_PER_CHUNK = 64
 CONTRADICTION_REVIEW_THRESHOLD = 0.5
 ENTAILMENT_REVIEW_THRESHOLD = 0.5
 MIN_ALIGNMENT_SCORE = 0.12
+MIN_CONTRADICTION_ALIGNMENT_SCORE = 0.65
 
 _SENTENCE_BOUNDARY = re.compile(r"(?<=[.!?])\s+|\n+")
 _WORD = re.compile(r"[\w’'-]+", re.UNICODE)
@@ -54,9 +55,29 @@ def lexical_candidate_score(left: str, right: str) -> float:
     """Cheap local retrieval score used only to bound expensive NLI pairs."""
     left_terms = _terms(left)
     right_terms = _terms(right)
-    overlap = len(left_terms & right_terms) / max(1, (len(left_terms) * len(right_terms)) ** 0.5)
+    shared_terms = left_terms & right_terms
+    if not shared_terms:
+        return 0.0
+    overlap = len(shared_terms) / max(1, (len(left_terms) * len(right_terms)) ** 0.5)
     sequence = SequenceMatcher(None, left.casefold(), right.casefold(), autojunk=False).ratio()
     return 0.8 * overlap + 0.2 * sequence
+
+
+def contradiction_alignment_score(left: str, right: str) -> float:
+    """Require substantial two-sided content overlap before trusting a conflict score."""
+    left_terms = _terms(left)
+    right_terms = _terms(right)
+    if not left_terms or not right_terms:
+        return 0.0
+    return 2 * len(left_terms & right_terms) / (len(left_terms) + len(right_terms))
+
+
+def _content_terms_covered(sentence: str, other_sentences: list[str]) -> bool:
+    terms = _terms(sentence)
+    if not terms:
+        return False
+    other_terms = set().union(*(_terms(other) for other in other_sentences)) if other_sentences else set()
+    return terms.issubset(other_terms)
 
 
 def retrieve_sentence_pairs(
@@ -109,6 +130,7 @@ class LocalNliVerifier:
         contradiction_threshold: float = CONTRADICTION_REVIEW_THRESHOLD,
         entailment_threshold: float = ENTAILMENT_REVIEW_THRESHOLD,
         min_alignment_score: float = MIN_ALIGNMENT_SCORE,
+        min_contradiction_alignment_score: float = MIN_CONTRADICTION_ALIGNMENT_SCORE,
         batch_size: int = BATCH_SIZE,
         pair_max_tokens: int = MAX_PAIR_TOKENS,
     ) -> None:
@@ -120,6 +142,7 @@ class LocalNliVerifier:
         self.contradiction_threshold = contradiction_threshold
         self.entailment_threshold = entailment_threshold
         self.min_alignment_score = min_alignment_score
+        self.min_contradiction_alignment_score = min_contradiction_alignment_score
         self.batch_size = batch_size
         self.pair_max_tokens = pair_max_tokens
         self.model.eval()
@@ -166,6 +189,9 @@ class LocalNliVerifier:
                 "entailment_review_threshold", ENTAILMENT_REVIEW_THRESHOLD
             ),
             min_alignment_score=settings.get("minimum_alignment_score", MIN_ALIGNMENT_SCORE),
+            min_contradiction_alignment_score=settings.get(
+                "minimum_contradiction_alignment_score", MIN_CONTRADICTION_ALIGNMENT_SCORE
+            ),
             batch_size=settings.get("batch_size", BATCH_SIZE),
             pair_max_tokens=settings.get("pair_max_tokens", MAX_PAIR_TOKENS),
         )
@@ -260,6 +286,8 @@ class LocalNliVerifier:
                 and (candidate_source_index, rewrite_index) in plausible_alignments
             ]
             if not candidates:
+                if _content_terms_covered(source_sentence, rewrite_sentences):
+                    continue
                 best_rewrite_index = max(
                     range(len(rewrite_sentences)),
                     key=lambda rewrite_index: alignment_scores.get(
@@ -277,7 +305,9 @@ class LocalNliVerifier:
                 ))
                 continue
             best_rewrite_index, best_reverse = max(candidates, key=lambda item: item[1]["entailment"])
-            if best_reverse["entailment"] < self.entailment_threshold:
+            if best_reverse["entailment"] < self.entailment_threshold and not _content_terms_covered(
+                source_sentence, rewrite_sentences
+            ):
                 findings.append(self._finding(
                     "Possible omitted or changed source claim",
                     source_sentence,
@@ -295,6 +325,8 @@ class LocalNliVerifier:
                 and (source_index, candidate_rewrite_index) in plausible_alignments
             ]
             if not candidates:
+                if _content_terms_covered(rewrite_sentence, source_sentences):
+                    continue
                 best_source_index = max(
                     range(len(source_sentences)),
                     key=lambda source_index: alignment_scores.get(
@@ -312,7 +344,9 @@ class LocalNliVerifier:
                 ))
                 continue
             best_source_index, best_forward = max(candidates, key=lambda item: item[1]["entailment"])
-            if best_forward["entailment"] < self.entailment_threshold:
+            if best_forward["entailment"] < self.entailment_threshold and not _content_terms_covered(
+                rewrite_sentence, source_sentences
+            ):
                 findings.append(self._finding(
                     "Possible unsupported added claim",
                     source_sentences[best_source_index],
@@ -324,6 +358,10 @@ class LocalNliVerifier:
 
         for (source_index, rewrite_index), (forward, reverse) in by_alignment.items():
             if (source_index, rewrite_index) not in plausible_alignments:
+                continue
+            if contradiction_alignment_score(
+                source_sentences[source_index], rewrite_sentences[rewrite_index]
+            ) < self.min_contradiction_alignment_score:
                 continue
             contradiction = max(forward["contradiction"], reverse["contradiction"])
             if contradiction >= self.contradiction_threshold:

@@ -50,6 +50,8 @@ def evaluate_probe() -> dict[str, object]:
         "thresholds": {
             "contradiction_review_threshold": verifier.contradiction_threshold,
             "entailment_review_threshold": verifier.entailment_threshold,
+            "minimum_candidate_alignment_score": verifier.min_alignment_score,
+            "minimum_contradiction_alignment_score": verifier.min_contradiction_alignment_score,
             "status": "provisional; not human-calibrated",
         },
         "mutation_detection_recall": recall,

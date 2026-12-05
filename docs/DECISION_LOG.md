@@ -89,3 +89,22 @@
 - Add a literal preservation check for dates, numbers, units, URLs, quoted text, code, and Markdown markers. Missing literals are reported with a source sentence pointer; capitalized entity candidates remain nonbinding because name detection is unreliable.
 - This is not atomic semantic proposition extraction, alignment, or coverage. Keep the result uncalibrated, retain UNVERIFIED on clean output, and do not open the locked test set. No ledger text is written to traces.
 - The 2026-12-05 single-request smoke after integration used 3 model calls (rewrite, same-model review, one NLI batch), 2 verification calls, and 20 output tokens; total 3.13 seconds, NLI batch 674 ms. This is descriptive only, not a latency distribution or quality gate.
+
+## 2026-12-05 — Amendment 011: add local evidence-linked style Dossier
+
+- Build a transient Dossier from deterministic surface observations and evidence pointers. Use sentence/paragraph/punctuation distributions, script labels, and small observable writing markers; do not infer identity, biography, belief, or topic.
+- Exact duplicate samples share one source cluster. Confidence is the observed recurrence fraction, not a calibrated probability. Keep all traits tentative through k=3; use a reduced, evidence-bounded quirk cap at k≤3. At k≥4, suppress a one-off quirk with a zero cap; require role matching for all quirk use.
+- Include the Dossier in the new versioned `rewrite_v2.txt` prompt. No extra model call, storage, LLM extraction, or profile versioning is added. The rule is prompt-level guidance, not a hard output constraint. The Dossier quality and quirk coverage/sharpness are not yet evaluated on a human sample.
+
+## 2026-12-05 — Amendment 012: conservative split/merge NLI alignment
+
+- A pinned-model smoke with a sentence regrouping triggered four false review signals between partial or unrelated sentence pairs. Do not treat those alerts as evidence of meaning changes.
+- Set lexical candidate scores to zero when there is no shared content word. Before omission/addition alerts, compare content words across all source/rewrite sentences so a claim can remain supported when sentence boundaries move. Require a provisional two-sided content Dice score of at least 0.65 before emitting a contradiction alert. Keep the prior 0.12 floor for possible entailment/coverage candidates.
+- Record the additional alignment cutoff in `configs/tier0.json` as provisional. It has not been rebased on the audited development sample. The stricter contradiction filter may miss relation changes expressed with low word overlap; NLI and deterministic checks remain uncalibrated and cannot report VERIFIED.
+- The latest synthetic NLI diagnostic flagged 12/12 mutations and 0/7 faithful examples in 1.23 seconds after model load. A deliberately hostile fake-model split/merge regression passes. The latest app smoke used 3 model calls, 2 verifier calls, and 20 tokens; total 5.86 seconds, NLI 841 ms, no findings, UNVERIFIED. These small checks do not establish quality.
+
+## 2026-12-05 — Amendment 013: discounted low-k chunk evidence
+
+- Implement the approved low-k pseudo-evidence rule in the Dossier. At k≤3, divide each independent sample into non-overlapping chunks of up to four sentences; each chunk contributes at most 0.25 effective observations and all chunks from one sample contribute at most 0.5. This records limited within-sample variation without treating chunks as independent samples.
+- Use the resulting fractional Beta(1,1) evidence for quirk intervals and observed rates. Cap low-k application at half the lower of the posterior mean and weighted observed rate. Duplicate sample texts remain one source cluster. At k≥4, quirk recurrence continues to count distinct source clusters, and a one-off remains suppressed.
+- These weights are initial dev settings from the Phase 3 spec, not calibrated policy. The fixed-rule/k-dependent/no-quirk ablation, human interval coverage, and interval sharpness study remain outstanding.

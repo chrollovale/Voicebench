@@ -69,17 +69,17 @@ The sentence comparison is exact normalized text matching; it does not measure p
 
 ### Latest verification — December 5, 2026
 
-- Rust: 8 tests passed. Python: 45 tests passed.
-- Latest post-ledger pinned-model smoke: one chunk, three model calls (rewrite, same-model review, one NLI inference batch), 20 output tokens, and 3.13 seconds. The NLI batch took 674 ms. Output remained UNVERIFIED; counters matched the response and the trace contained no source or output text.
+- Rust: 8 tests passed. Python: 55 tests passed.
+- Latest pinned-model smoke with Dossier and alignment changes: one chunk, three model calls (rewrite, same-model review, one NLI inference batch), 20 output tokens, and 5.86 seconds. The NLI batch took 841 ms. The synthetic rewrite matched its source, no findings were raised, and output remained UNVERIFIED; counters matched and the trace contained no source or output text.
 - Manual `/Applications/Voicebench Preview 2026-12-05.app` check: it launched with the local model ready. Pasting a 26-word fictional sample enabled Add sample; the sample Copy action followed by macOS Command-V reproduced the exact text in a second sample editor. The old installed app was left running and untouched.
-- Latest `/Applications/Voicebench Preview 2026-12-05 Ledger.app` clipboard check: the model loaded, pasting a synthetic fictional sample enabled Add sample, and Copy followed by macOS Command-V reproduced the exact sample in a second editor. The test specimen was removed; no rewrite ran and the session ended with zero samples.
+- Latest `/Applications/Voicebench Preview 2026-12-05 Low-K.app` check: the model loaded, the fictional-voice attestation was explicitly confirmed, and a 16-word synthetic sample was pasted, copied through the app's Copy action, and reproduced exactly with Command-V in a second editor. The specimen was removed; no rewrite ran and the session ended with zero samples.
 - Synthetic meaning probe v2: 12/12 mutation classes detected and 0/7 faithful examples flagged. The numeric targets are met on the tiny synthetic set, but the calibrated gate remains NOT CALIBRATED; see `EVALUATION_REPORT.md`.
 
 ### Independent NLI addition — December 5, 2026
 
 - Added a pinned, local DeBERTa NLI model. The UI distinguishes an available independent verifier from the same-model fallback, and clean output still reads UNVERIFIED.
 - Synthetic NLI probe: 12/12 mutations flagged, 0/7 faithful paraphrases flagged; no calibration claim. See `EVALUATION_REPORT.md`.
-- The standalone diagnostic scored its 19-case suite in 2.26 seconds after model loading; latency varies with startup and batching. The independent smoke's one NLI batch took 165 ms. Neither is a latency percentile or a production-quality estimate.
+- The latest standalone diagnostic scored its 19-case suite in 1.23 seconds after model loading: 12/12 mutations flagged and 0/7 faithful examples flagged. Latency varies with startup and batching. This is neither calibration nor a production-quality estimate.
 - An initial end-to-end run showed false contradiction alerts between unrelated sentences despite an exact-copy rewrite. A minimum alignment floor and an exact multi-sentence regression case now prevent those low-overlap pairs from producing NLI alerts.
 - First uncached startup may download an additional ~0.74 GB model checkpoint. The release bundle does not include it.
 
@@ -87,3 +87,8 @@ The sentence comparison is exact normalized text matching; it does not measure p
 
 - The worker now tracks heuristic sentence candidates and checks literal protected spans, including dates and Markdown markers. The ledger is in-memory and adds no user-text content to traces.
 - It is not semantic proposition extraction, and it has not been calibrated. These checks can miss changed meaning or flag harmless surface edits.
+
+### Dossier and alignment update — December 5, 2026
+
+- The local worker now sends a transient, evidence-linked surface-style Dossier with the raw samples. It groups exact duplicates into one evidence cluster and uses tentative traits, discounted sentence-chunk observations, and soft quirk caps at low k. No Dossier content is persisted or shown in the UI.
+- The NLI path now suppresses no-overlap contradictions and uses a stricter overlap threshold for contradictions. Split/merged synthetic claims are covered by a regression; thresholds still need human calibration.

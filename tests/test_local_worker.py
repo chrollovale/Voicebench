@@ -113,6 +113,19 @@ class LocalWorkerTests(unittest.TestCase):
         self.assertNotIn("<source_passage>", prompt)
         self.assertNotIn("<reference_samples>", prompt)
 
+    def test_rewrite_prompt_includes_heuristic_dossier_as_separate_json_data(self) -> None:
+        from voicebench.style_dossier import build_style_dossier
+
+        sample = "I often write short notes. But I leave a longer thought for later."
+        dossier = build_style_dossier([sample], "Fictional voice", profile_id="profile-test")
+        prompt = build_prompt(WordTokenizer(), [sample], "A new source sentence.", "Light", False, dossier)
+        encoded = prompt.split("DATA_JSON:\n", 1)[1]
+        payload = json.loads(encoded)
+        self.assertEqual(payload["style_dossier"]["profile_id"], "profile-test")
+        self.assertEqual(payload["reference_samples"], [sample])
+        self.assertEqual(payload["source_passage"], "A new source sentence.")
+        self.assertIn("Use tentative traits gently", prompt)
+
     def test_meaning_check_prompt_compares_only_source_and_rewrite(self) -> None:
         prompt = build_meaning_check_prompt(
             WordTokenizer(),
@@ -263,6 +276,7 @@ class LocalWorkerTests(unittest.TestCase):
             trace = json.loads((Path(temp_dir) / "run_traces.jsonl").read_text(encoding="utf-8").strip())
             self.assertEqual(trace["model_call_count"], 3)
             self.assertIn("cross-encoder/nli-deberta-v3-base@", trace["verifier_versions"][-1])
+            self.assertIn("style_dossier_v1", trace["prompt_versions"])
 
     def test_generate_rewrite_with_unavailable_self_check_is_never_verified(self) -> None:
         request = {

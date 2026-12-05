@@ -2,7 +2,13 @@ from __future__ import annotations
 
 import unittest
 
-from voicebench.nli_verifier import LocalNliVerifier, retrieve_sentence_pairs, split_sentences
+from voicebench.nli_verifier import (
+    LocalNliVerifier,
+    contradiction_alignment_score,
+    lexical_candidate_score,
+    retrieve_sentence_pairs,
+    split_sentences,
+)
 
 
 class FakeModel:
@@ -35,6 +41,22 @@ class FakeNliVerifier(LocalNliVerifier):
         return results
 
 
+class MisalignmentTrapVerifier(FakeNliVerifier):
+    def score_pairs(self, pairs):
+        results = []
+        for premise, hypothesis in pairs:
+            normalized_pair = (premise.casefold(), hypothesis.casefold())
+            if (
+                "the garden opens" in normalized_pair[0] and "the gate closes" in normalized_pair[1]
+            ) or (
+                "the gate closes" in normalized_pair[0] and "the garden opens" in normalized_pair[1]
+            ):
+                results.append({"contradiction": 0.99, "entailment": 0.0, "neutral": 0.01})
+            else:
+                results.extend(super().score_pairs([(premise, hypothesis)]))
+        return results
+
+
 def _terms_for_test(text: str) -> set[str]:
     return {word.casefold().strip(".,!?;:") for word in text.split() if len(word) > 2}
 
@@ -51,6 +73,23 @@ class NliVerifierTests(unittest.TestCase):
         rewrite = ["Residents should apply at the office.", "North Hall opens in May."]
         pairs = retrieve_sentence_pairs(source, rewrite, top_k=1)
         self.assertEqual(set(pairs), {(0, 1), (1, 0)})
+
+    def test_no_content_overlap_cannot_create_a_contradiction_alignment(self):
+        self.assertEqual(
+            lexical_candidate_score("The garden opens at nine on Saturday.", "The gate closes at noon."),
+            0.0,
+        )
+        self.assertEqual(
+            contradiction_alignment_score("The garden opens at nine on Saturday.", "The gate closes at noon."),
+            0.0,
+        )
+
+    def test_split_and_merged_claims_do_not_trigger_unrelated_contradictions(self):
+        source = "The garden opens at nine on Saturday. Visitors should bring water, and the gate closes at noon."
+        rewrite = "The garden opens at nine on Saturday, and visitors should bring water. The gate closes at noon."
+        result = MisalignmentTrapVerifier().verify(source, rewrite)
+        self.assertEqual(result["status"], "passed")
+        self.assertEqual(result["issues"], [])
 
     def test_bidirectional_alignment_detects_a_dropped_sentence(self):
         result = FakeNliVerifier().verify(
