@@ -9,6 +9,7 @@ This roadmap records unfinished work from the approved specification. A schema o
 - Expand the mutation suite beyond the current 12 mutations / 7 faithful examples, measure per-class recall and false flags on human-reviewed rewrites, and do not expose VERIFIED before that gate passes.
 - Bounded sentence-targeted repair is now implemented in the app: at most three repair calls per request, no critical or ambiguous targets, byte-preserving span replacement, full re-check, and rollback on any failed check. Remaining: human-calibrated critical-error gate, zero-critical-error evaluation, and visible unresolved issue handling through long-document flows.
 - Add migration atomicity, crash/recovery, malformed-frame and parser-fuzz tests.
+- Incrementally checkpoint evaluator embeddings and expose encode progress; the locked 200-writer STAR/StyleDistance pass showed that the current whole-batch cache write makes long runs silent and expensive to resume.
 
 ## Core product
 

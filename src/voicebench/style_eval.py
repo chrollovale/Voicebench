@@ -3,6 +3,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import sys
 from collections import defaultdict
 from pathlib import Path
 from typing import Any
@@ -156,7 +157,21 @@ class StyleDistanceEncoder:
 
 def load_embedding_cache(path: Path, model_id: str, revision: str) -> dict[str, list[float]]:
     cache: dict[str, list[float]] = {}
-    for row in read_jsonl(path):
+    if not path.exists():
+        return cache
+    lines = path.read_text(encoding="utf-8").splitlines()
+    for index, line in enumerate(lines):
+        if not line.strip():
+            continue
+        try:
+            row = json.loads(line)
+        except json.JSONDecodeError:
+            # A process interruption may leave only the last appended cache
+            # record incomplete. Recompute that text; interior corruption is
+            # still an error so we do not silently accept a damaged cache.
+            if index == len(lines) - 1:
+                break
+            raise
         if row.get("model_id") == model_id and row.get("revision") == revision:
             cache[row["text_sha256"]] = row["embedding"]
     return cache
@@ -168,18 +183,28 @@ def embed_all(
     path: Path,
     model_id: str,
     revision: str,
+    text_batch_size: int = 32,
 ) -> dict[str, np.ndarray]:
+    if text_batch_size <= 0:
+        raise ValueError("text_batch_size must be positive")
     text_by_hash = {sha(text): text for text in texts}
     cache = load_embedding_cache(path, model_id, revision)
     missing = [text for key, text in text_by_hash.items() if key not in cache]
-    if missing:
-        vectors = encoder.encode(missing)
+    for start in range(0, len(missing), text_batch_size):
+        batch = missing[start : start + text_batch_size]
+        vectors = encoder.encode(batch)
         new_rows = [
             {"model_id": model_id, "revision": revision, "text_sha256": sha(text), "embedding": vector.tolist()}
-            for text, vector in zip(missing, vectors)
+            for text, vector in zip(batch, vectors)
         ]
         write_jsonl(path, new_rows)
         cache.update({row["text_sha256"]: row["embedding"] for row in new_rows})
+        completed = min(start + len(batch), len(missing))
+        print(
+            f"Embedding progress: {completed}/{len(missing)} uncached texts",
+            file=sys.stderr,
+            flush=True,
+        )
     return {key: np.asarray(cache[key], dtype=np.float32) for key in text_by_hash}
 
 

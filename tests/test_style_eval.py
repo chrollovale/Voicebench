@@ -1,0 +1,107 @@
+import io
+import tempfile
+import unittest
+from contextlib import redirect_stderr
+from pathlib import Path
+
+import numpy as np
+
+from voicebench.style_eval import embed_all, load_embedding_cache, sha
+
+
+class FakeEncoder:
+    def __init__(self, fail_on_call=None):
+        self.fail_on_call = fail_on_call
+        self.calls = []
+
+    def encode(self, texts):
+        self.calls.append(list(texts))
+        if len(self.calls) == self.fail_on_call:
+            raise RuntimeError("simulated encoder interruption")
+        return np.asarray([[len(text), sum(map(ord, text))] for text in texts], dtype=np.float32)
+
+
+class EmbeddingCacheTests(unittest.TestCase):
+    def test_writes_incremental_batches_and_reuses_cache(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            cache_path = Path(temp_dir) / "embeddings.jsonl"
+            encoder = FakeEncoder()
+            with redirect_stderr(io.StringIO()):
+                vectors = embed_all(
+                    encoder,
+                    ["alpha", "beta", "gamma", "alpha"],
+                    cache_path,
+                    "fake-model",
+                    "revision-1",
+                    text_batch_size=2,
+                )
+
+            self.assertEqual(len(vectors), 3)
+            self.assertEqual([len(batch) for batch in encoder.calls], [2, 1])
+            self.assertEqual(len(cache_path.read_text(encoding="utf-8").splitlines()), 3)
+
+            second_encoder = FakeEncoder()
+            with redirect_stderr(io.StringIO()):
+                cached = embed_all(
+                    second_encoder,
+                    ["alpha", "beta", "gamma"],
+                    cache_path,
+                    "fake-model",
+                    "revision-1",
+                    text_batch_size=2,
+                )
+            self.assertEqual(second_encoder.calls, [])
+            for text in ["alpha", "beta", "gamma"]:
+                np.testing.assert_array_equal(vectors[sha(text)], cached[sha(text)])
+
+    def test_interrupted_run_resumes_from_completed_batches(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            cache_path = Path(temp_dir) / "embeddings.jsonl"
+            interrupted_encoder = FakeEncoder(fail_on_call=2)
+            with redirect_stderr(io.StringIO()):
+                with self.assertRaisesRegex(RuntimeError, "simulated encoder interruption"):
+                    embed_all(
+                        interrupted_encoder,
+                        ["alpha", "beta", "gamma", "delta"],
+                        cache_path,
+                        "fake-model",
+                        "revision-1",
+                        text_batch_size=2,
+                    )
+
+            partial = load_embedding_cache(cache_path, "fake-model", "revision-1")
+            self.assertEqual(set(partial), {sha("alpha"), sha("beta")})
+
+            resumed_encoder = FakeEncoder()
+            with redirect_stderr(io.StringIO()):
+                complete = embed_all(
+                    resumed_encoder,
+                    ["alpha", "beta", "gamma", "delta"],
+                    cache_path,
+                    "fake-model",
+                    "revision-1",
+                    text_batch_size=2,
+                )
+            self.assertEqual(resumed_encoder.calls, [["gamma", "delta"]])
+            self.assertEqual(len(complete), 4)
+
+    def test_discards_only_a_truncated_trailing_cache_record(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            cache_path = Path(temp_dir) / "embeddings.jsonl"
+            cache_path.write_text(
+                '{"model_id":"fake-model","revision":"revision-1",'
+                '"text_sha256":"known","embedding":[1.0,2.0]}\n'
+                '{"model_id":"fake-model"',
+                encoding="utf-8",
+            )
+            cache = load_embedding_cache(cache_path, "fake-model", "revision-1")
+            self.assertEqual(cache, {"known": [1.0, 2.0]})
+
+    def test_rejects_zero_batch_size(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            with self.assertRaisesRegex(ValueError, "must be positive"):
+                embed_all(FakeEncoder(), ["sample"], Path(temp_dir) / "cache.jsonl", "m", "r", text_batch_size=0)
+
+
+if __name__ == "__main__":
+    unittest.main()

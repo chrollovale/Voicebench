@@ -121,6 +121,25 @@ Keep the NLI operating settings at the values tested on development: entailment 
 
 The model/dataset revisions, selection file and hash, baseline prompt hashes, temperature 0.3, top-p 0.9, seed 42, all-k settings, and STAR/StyleDistance evaluator revisions are frozen in `configs/tier0.json`. A code guard now refuses held-out generation or scoring unless this dated freeze is present. One test evaluation is authorized. Report its metrics descriptively; do not tune the model, prompts, thresholds, or selection based on test results. The zero-critical-error hard gate remains unmet in human-audited development outputs.
 
+## Locked held-out test results (2026-12-06; descriptive, no tuning)
+
+The one authorized short-text test run completed on all 200 held-out writers: 1,200 cached generations (200 A outputs and 1,000 B outputs, k=1/2/3/5/10), seed 42, temperature 0.3, and top-p 0.9. Output validation confirmed the expected counts and pinned sampling settings. This is the old-blog short-text proxy stratum; it is not long-form or user-writing evidence. Long-form results remain the separate five-writer development slice above.
+
+Unseen-reference pair accuracy uses 95% writer-clustered bootstrap intervals. A is k-invariant; its one output per writer is shown at each k for comparison.
+
+| Evaluator | Arm | k=1 | k=2 | k=3 | k=5 | k=10 |
+|---|---|---:|---:|---:|---:|---:|
+| STAR | A | 0.474 [0.436, 0.513] | 0.474 [0.436, 0.513] | 0.474 [0.436, 0.513] | 0.474 [0.436, 0.513] | 0.474 [0.436, 0.513] |
+| STAR | B | 0.612 [0.568, 0.654] | 0.578 [0.536, 0.620] | 0.544 [0.502, 0.585] | 0.531 [0.488, 0.575] | 0.542 [0.499, 0.585] |
+| StyleDistance | A | 0.520 [0.480, 0.559] | 0.520 [0.480, 0.559] | 0.520 [0.480, 0.559] | 0.520 [0.480, 0.559] | 0.520 [0.480, 0.559] |
+| StyleDistance | B | 0.560 [0.518, 0.601] | 0.555 [0.514, 0.594] | 0.540 [0.500, 0.579] | 0.542 [0.502, 0.583] | 0.548 [0.507, 0.587] |
+
+Real-vs-real pair calibration by k was 0.954/0.981/0.986/0.987/0.991 for STAR and 0.806/0.856/0.880/0.898/0.912 for StyleDistance. These evaluator scales are not directly comparable. Test-set generation p95 latency was 8.04 seconds for A and 8.64/9.11/9.05/10.26/13.09 seconds for B at k=1/2/3/5/10.
+
+Both evaluators place B above A at k=1; the StyleDistance intervals overlap, while the STAR intervals do not. B's scores flatten or fall as k grows, and higher k does not produce a consistent lift. This is a descriptive held-out result on one seed and one proxy corpus. It does not establish user preference, proposition precision/recall, zero critical errors, or long-nonfiction performance. No thresholds, prompts, model settings, or data selection were changed after scoring. The test cannot satisfy the human critical-error gate.
+
+Harness issue: STAR embedding took about 15 minutes on local MPS and StyleDistance about 4 minutes. The current encoder waits for the full missing-text batch before writing the embedding cache and emits no batch progress, so a failure in that pass can waste substantial work. Generation outputs are safely cached. Add incremental embedding checkpoints and visible progress before the next large evaluation; this observability fix does not change model or metric settings.
+
 ## Consent wording
 
 The app records a user attestation that the user owns the writing or has explicit permission. The UI must say plainly: “This is a recorded attestation, not verified proof of ownership or consent.” Do not present the attestation as independently verified.
