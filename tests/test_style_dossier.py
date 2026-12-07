@@ -5,7 +5,7 @@ import json
 import unittest
 from pathlib import Path
 
-from voicebench.style_dossier import build_style_dossier
+from voicebench.style_dossier import build_style_dossier, compact_style_dossier_for_prompt
 
 
 class StyleDossierTests(unittest.TestCase):
@@ -32,6 +32,23 @@ class StyleDossierTests(unittest.TestCase):
         self.assertEqual(dossier["language"]["script"], ["Latin"])
         self.assertNotIn(source, json.dumps(dossier))
         self.assertEqual(dossier["consent"]["basis"], "fictional_voice")
+
+    def test_prompt_dossier_is_compact_and_keeps_representative_evidence(self):
+        samples = [
+            "I often write with a pause. However, I keep the next thought simple.",
+            "I often wait before answering. However, I return to the point slowly.",
+            "I often leave room for an example. Because the question matters, I take my time.",
+            "I often start with a small note. But I end with a question?",
+        ]
+        dossier = build_style_dossier(samples, "Fictional voice", profile_id="profile-compact")
+        compact = compact_style_dossier_for_prompt(dossier)
+
+        self.assertEqual(compact["profile_id"], dossier["profile_id"])
+        self.assertEqual(compact["sample_set"]["sample_count"], 4)
+        self.assertNotIn("consent", compact)
+        self.assertEqual(len(dossier["distributions"][0]["evidence"]), 4)
+        self.assertTrue(all(len(item["evidence"]) <= 2 for item in compact["traits"]))
+        self.assertNotIn(json.dumps(dossier["consent"]), json.dumps(compact))
 
     def test_trait_evidence_points_to_exact_sample_spans(self):
         samples = [

@@ -30,7 +30,8 @@ from .contracts import (
 from .content_ledger import build_content_ledger, check_protected_span_preservation, sentence_spans
 from .meaning_guard import deterministic_meaning_checks, output_status_for_checks
 from .nli_verifier import LocalNliVerifier, VERIFIER_VERSION
-from .style_dossier import build_style_dossier
+from .rhetorical_retrieval import build_retrieval_index, retrieve_role_examples
+from .style_dossier import build_style_dossier, compact_style_dossier_for_prompt
 from .storage_migrations import migrate_trace_store
 
 
@@ -50,9 +51,10 @@ MAX_REPAIR_OUTPUT_TOKENS = 384
 MAX_TARGETED_REPAIRS_PER_REQUEST = 3
 MAX_CONTEXT_TOKENS = 8192
 CONSENT_DISCLOSURE_VERSION = "2026-12-03-v1"
-REWRITE_PROMPT_VERSION = "rewrite_v3"
+REWRITE_PROMPT_VERSION = "rewrite_v4"
 STYLE_DOSSIER_VERSION = "style_dossier_v1"
-REWRITE_PROMPT_PATH = ROOT / "prompts" / "rewrite_v3.txt"
+ROLE_RETRIEVAL_VERSION = "rhetorical_role_retrieval_v1"
+REWRITE_PROMPT_PATH = ROOT / "prompts" / "rewrite_v4.txt"
 MEANING_PROMPT_VERSION = "meaning_check_v1"
 MEANING_GUARD_VERSION = "deterministic_meaning_guard_v3"
 CONTENT_LEDGER_VERSION = "content_ledger_v3"
@@ -61,10 +63,10 @@ TARGETED_REPAIR_PROMPT_VERSION = "targeted_repair_v1"
 TARGETED_REPAIR_PROMPT_PATH = ROOT / "prompts" / "targeted_repair_v1.txt"
 SOURCE_FIDELITY_FALLBACK_VERSION = "source_fidelity_fallback_v1"
 MINIMAL_EDIT_VERSION = "minimal_edit_sentence_v1"
-MINIMAL_EDIT_CLASSIFIER_PROMPT_VERSION = "minimal_edit_fit_v1"
-MINIMAL_EDIT_REWRITE_PROMPT_VERSION = "minimal_edit_rewrite_v2"
-MINIMAL_EDIT_CLASSIFIER_PROMPT_PATH = ROOT / "prompts" / "minimal_edit_fit_v1.txt"
-MINIMAL_EDIT_REWRITE_PROMPT_PATH = ROOT / "prompts" / "minimal_edit_rewrite_v2.txt"
+MINIMAL_EDIT_CLASSIFIER_PROMPT_VERSION = "minimal_edit_fit_v2"
+MINIMAL_EDIT_REWRITE_PROMPT_VERSION = "minimal_edit_rewrite_v3"
+MINIMAL_EDIT_CLASSIFIER_PROMPT_PATH = ROOT / "prompts" / "minimal_edit_fit_v2.txt"
+MINIMAL_EDIT_REWRITE_PROMPT_PATH = ROOT / "prompts" / "minimal_edit_rewrite_v3.txt"
 ALLOWED_SCOPES = {
     "My own writing",
     "Explicitly consented writing",
@@ -195,16 +197,31 @@ def build_prompt(
     intensity: str,
     minimal_edit: bool,
     dossier: dict[str, Any] | None = None,
+    retrieved_examples: list[dict[str, Any]] | None = None,
 ) -> str:
     minimal_guidance = (
         "Minimal edits are enforced by a separate sentence-level preservation pass."
         if minimal_edit
         else "Rewrite the whole section at the selected intensity."
     )
+    reference_samples = (
+        [item["text"] for item in retrieved_examples]
+        if retrieved_examples
+        else samples
+    )
+    retrieval_metadata = [
+        {
+            key: item[key]
+            for key in ("retrieval_id", "sample_id", "rhetorical_role", "style_similarity")
+            if key in item
+        }
+        for item in (retrieved_examples or [])
+    ]
     data = json.dumps(
         {
-            "reference_samples": samples,
-            "style_dossier": dossier,
+            "reference_samples": reference_samples,
+            "role_matched_examples": retrieval_metadata,
+            "style_dossier": compact_style_dossier_for_prompt(dossier) if dossier else None,
             "source_passage": source_chunk,
             "meaning_contract": build_meaning_contract(source_chunk),
         },
@@ -235,12 +252,27 @@ def build_minimal_edit_fit_prompt(
     samples: list[str],
     dossier: dict[str, Any],
     sentences: list[str],
+    retrieved_examples: list[dict[str, Any]] | None = None,
 ) -> str:
     instructions = MINIMAL_EDIT_CLASSIFIER_PROMPT_PATH.read_text(encoding="utf-8")
+    reference_samples = (
+        [item["text"] for item in retrieved_examples]
+        if retrieved_examples
+        else samples
+    )
+    retrieval_metadata = [
+        {
+            key: item[key]
+            for key in ("retrieval_id", "sample_id", "rhetorical_role", "style_similarity")
+            if key in item
+        }
+        for item in (retrieved_examples or [])
+    ]
     data = json.dumps(
         {
-            "reference_samples": samples,
-            "style_dossier": dossier,
+            "reference_samples": reference_samples,
+            "role_matched_examples": retrieval_metadata,
+            "style_dossier": compact_style_dossier_for_prompt(dossier),
             "sentences": [
                 {"sentence_index": index, "text": sentence}
                 for index, sentence in enumerate(sentences, start=1)
@@ -268,12 +300,27 @@ def build_minimal_edit_rewrite_prompt(
     target_sentences: list[tuple[int, str]],
     intensity: str,
     context_sentences: list[dict[str, Any]] | None = None,
+    retrieved_examples: list[dict[str, Any]] | None = None,
 ) -> str:
     instructions = MINIMAL_EDIT_REWRITE_PROMPT_PATH.read_text(encoding="utf-8")
+    reference_samples = (
+        [item["text"] for item in retrieved_examples]
+        if retrieved_examples
+        else samples
+    )
+    retrieval_metadata = [
+        {
+            key: item[key]
+            for key in ("retrieval_id", "sample_id", "rhetorical_role", "style_similarity")
+            if key in item
+        }
+        for item in (retrieved_examples or [])
+    ]
     data = json.dumps(
         {
-            "reference_samples": samples,
-            "style_dossier": dossier,
+            "reference_samples": reference_samples,
+            "role_matched_examples": retrieval_metadata,
+            "style_dossier": compact_style_dossier_for_prompt(dossier),
             "intensity": intensity,
             "intensity_guidance": INTENSITY_GUIDANCE[intensity],
             "read_only_context_sentences": context_sentences or [],
@@ -785,6 +832,16 @@ def account_chunk_checks(
     context["verification_call_count"] += independent["call_count"]
 
 
+def _record_retrievals(context: dict[str, Any], retrievals: list[dict[str, Any]]) -> None:
+    recorded = context.setdefault("retrieval_ids", [])
+    seen = set(recorded)
+    for retrieval in retrievals:
+        retrieval_id = retrieval.get("retrieval_id")
+        if isinstance(retrieval_id, str) and retrieval_id not in seen:
+            recorded.append(retrieval_id)
+            seen.add(retrieval_id)
+
+
 def _minimal_edit_chunk(
     *,
     chunk: str,
@@ -792,6 +849,7 @@ def _minimal_edit_chunk(
     spans: list[tuple[int, int, str]],
     samples: list[str],
     dossier: dict[str, Any],
+    retrieval_index: list[dict[str, Any]],
     intensity: str,
     model: Any,
     tokenizer: Any,
@@ -824,7 +882,15 @@ def _minimal_edit_chunk(
         "run_id": run_id, "chunk_index": chunk_index, "chunk_count": chunk_count,
         "stage": "minimal_edit_fit",
     })
-    fit_prompt = build_minimal_edit_fit_prompt(tokenizer, samples, dossier, sentences)
+    fit_retrieval = retrieve_role_examples(retrieval_index, " ".join(sentences))
+    _record_retrievals(context, fit_retrieval["retrievals"])
+    fit_prompt = build_minimal_edit_fit_prompt(
+        tokenizer,
+        samples,
+        dossier,
+        sentences,
+        fit_retrieval["examples"],
+    )
     fit_prompt_tokens = len(tokenizer.encode(fit_prompt))
     if fit_prompt_tokens > MAX_CONTEXT_TOKENS:
         stats["classifier_unavailable_chunk_count"] = 1
@@ -875,8 +941,18 @@ def _minimal_edit_chunk(
         {"source_sentence_index": index, "text": sentences[index - 1]}
         for index in sorted(context_source_indices - target_source_indices)
     ]
+    rewrite_retrieval = retrieve_role_examples(
+        retrieval_index, " ".join(sentence for _, sentence in target_sentences)
+    )
+    _record_retrievals(context, rewrite_retrieval["retrievals"])
     rewrite_prompt = build_minimal_edit_rewrite_prompt(
-        tokenizer, samples, dossier, target_sentences, intensity, context_sentences
+        tokenizer,
+        samples,
+        dossier,
+        target_sentences,
+        intensity,
+        context_sentences,
+        rewrite_retrieval["examples"],
     )
     rewrite_prompt_tokens = len(tokenizer.encode(rewrite_prompt))
     if rewrite_prompt_tokens > MAX_CONTEXT_TOKENS:
@@ -1068,6 +1144,7 @@ def generate_rewrite(
         )
     samples = [truncate_tokens(sample, tokenizer, PROFILE_SAMPLE_TOKENS) for sample in samples]
     style_dossier = build_style_dossier(samples, scope)
+    retrieval_index = build_retrieval_index(samples)
     minimal_chunks = split_source_for_minimal_edit(source, tokenizer) if minimal_edit else None
     chunks = (
         [chunk["text"] for chunk in minimal_chunks]
@@ -1081,6 +1158,7 @@ def generate_rewrite(
         "source_word_count": len(re.findall(r"\b[\w’'-]+\b", source, flags=re.UNICODE)),
         "profile_sample_count": len(samples),
         "chunk_count": len(chunks),
+        "retrieval_ids": [],
     })
     record_attestation(scope, len(samples), support_dir=support_dir)
     outputs: list[str] = []
@@ -1126,6 +1204,7 @@ def generate_rewrite(
                 spans=chunk_details["spans"],
                 samples=samples,
                 dossier=style_dossier,
+                retrieval_index=retrieval_index,
                 intensity=intensity,
                 model=model,
                 tokenizer=tokenizer,
@@ -1143,7 +1222,17 @@ def generate_rewrite(
                 minimal_edit_stats[key] += value
             minimal_locked_sentence_indices[index] = locked_indices
         else:
-            prompt = build_prompt(tokenizer, samples, chunk, intensity, False, style_dossier)
+            retrieval = retrieve_role_examples(retrieval_index, chunk)
+            _record_retrievals(context, retrieval["retrievals"])
+            prompt = build_prompt(
+                tokenizer,
+                samples,
+                chunk,
+                intensity,
+                False,
+                style_dossier,
+                retrieval["examples"],
+            )
             prompt_tokens = len(tokenizer.encode(prompt))
             if prompt_tokens > MAX_CONTEXT_TOKENS:
                 raise ValueError("LIMIT_EXCEEDED: The samples and section exceed the model context limit. Shorten the samples or draft section.")
@@ -1587,6 +1676,7 @@ def generate_rewrite(
         "prompt_versions": [
             REWRITE_PROMPT_VERSION,
             STYLE_DOSSIER_VERSION,
+            ROLE_RETRIEVAL_VERSION,
             TARGETED_REPAIR_PROMPT_VERSION,
             *(
                 [MINIMAL_EDIT_CLASSIFIER_PROMPT_VERSION, MINIMAL_EDIT_REWRITE_PROMPT_VERSION]
@@ -1604,6 +1694,7 @@ def generate_rewrite(
         ],
         "source_word_count": len(re.findall(r"\b[\w’'-]+\b", source, flags=re.UNICODE)),
         "profile_sample_count": len(samples),
+        "retrieval_ids": list(context.get("retrieval_ids", [])),
         "chunk_count": len(chunks),
         "model_call_count": result["model_call_count"],
         "rewrite_call_count": result["rewrite_call_count"],
@@ -1706,6 +1797,7 @@ def _write_failure_trace(
         "prompt_versions": [
             REWRITE_PROMPT_VERSION,
             STYLE_DOSSIER_VERSION,
+            ROLE_RETRIEVAL_VERSION,
             TARGETED_REPAIR_PROMPT_VERSION,
             *(
                 [MINIMAL_EDIT_CLASSIFIER_PROMPT_VERSION, MINIMAL_EDIT_REWRITE_PROMPT_VERSION]
@@ -1723,6 +1815,7 @@ def _write_failure_trace(
         ],
         "source_word_count": len(re.findall(r"\b[\w’'-]+\b", source, flags=re.UNICODE)) if isinstance(source, str) else 0,
         "profile_sample_count": len(samples),
+        "retrieval_ids": list(context.get("retrieval_ids", [])),
         "chunk_count": context.get("chunk_count", 0),
         "model_call_count": context.get("model_call_count", 0),
         "rewrite_call_count": context.get("rewrite_call_count", 0),

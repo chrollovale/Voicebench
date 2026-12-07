@@ -6,7 +6,7 @@ from pathlib import Path
 
 import numpy as np
 
-from voicebench.style_eval import embed_all, load_embedding_cache, sha
+from voicebench.style_eval import compute_metrics, embed_all, evaluate, load_embedding_cache, sha
 
 
 class FakeEncoder:
@@ -101,6 +101,57 @@ class EmbeddingCacheTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp_dir:
             with self.assertRaisesRegex(ValueError, "must be positive"):
                 embed_all(FakeEncoder(), ["sample"], Path(temp_dir) / "cache.jsonl", "m", "r", text_batch_size=0)
+
+    def test_retrieval_experiment_cannot_score_locked_test_split(self):
+        with self.assertRaisesRegex(ValueError, "restricted to the short-text dev split"):
+            evaluate("test", "star", retrieval_experiment=True)
+
+    def test_style_metrics_include_retrieval_arm(self):
+        tasks = [
+            {
+                "task_id": f"task-{writer}",
+                "writer_id": writer,
+                "profile_samples": [f"profile-{writer}"],
+                "heldout_references": [f"reference-{writer}-a", f"reference-{writer}-b"],
+                "source_words": 2,
+            }
+            for writer in ["w1", "w2"]
+        ]
+        records = []
+        for task in tasks:
+            for arm, k in [
+                ("A_zero_shot_one_line", 0),
+                ("B_naive_few_shot", 1),
+                ("E_rhetorical_role_retrieval", 1),
+            ]:
+                records.append(
+                    {
+                        "task_id": task["task_id"],
+                        "writer_id": task["writer_id"],
+                        "voice_target_id": task["writer_id"],
+                        "arm": arm,
+                        "k": k,
+                        "output": f"{arm}-{task['writer_id']}",
+                        "latency_seconds": 1.0,
+                        "output_tokens": 4,
+                    }
+                )
+        texts = [
+            text
+            for task in tasks
+            for text in [*task["profile_samples"], *task["heldout_references"]]
+        ] + [record["output"] for record in records]
+        vectors = {
+            sha(text): np.asarray([index + 1.0, 1.0], dtype=np.float32)
+            for index, text in enumerate(dict.fromkeys(texts))
+        }
+
+        metrics = compute_metrics(tasks, records, vectors, "fake")
+
+        self.assertIn("E_rhetorical_role_retrieval", metrics["arms"])
+        self.assertEqual(
+            metrics["arms"]["E_rhetorical_role_retrieval"]["1"]["n_generations"], 2
+        )
 
 
 if __name__ == "__main__":

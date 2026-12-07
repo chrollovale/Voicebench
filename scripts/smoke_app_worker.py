@@ -174,6 +174,8 @@ def main() -> int:
                 "attestation_recorded": True,
                 "trace_recorded": True,
                 "trace_contains_user_text": trace["contains_user_text"],
+                "retrieval_count": len(trace.get("retrieval_ids", [])),
+                "retrieval_version_recorded": "rhetorical_role_retrieval_v1" in trace["prompt_versions"],
                 "generated_text_saved": False,
             }
             print(json.dumps(summary, indent=2))

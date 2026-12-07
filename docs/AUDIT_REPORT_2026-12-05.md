@@ -1,5 +1,9 @@
 # Phase A Audit — 2026-12-05
 
+## Follow-up implementation note — 2026-12-06
+
+The Phase A matrix below is a historical snapshot. M1 follow-up now adds a transient, topic-blind surface-style retrieval index, injects role-matched excerpts into full and Minimal-Edit prompts, and records retrieval IDs in the content-free trace. This closes the earlier “no retrieved-example selection” gap at the feature level only. It does not establish human-rated retrieval quality, a learned-embedding comparison, topic/phrase-bleed safety, or a product quality lift.
+
 Scope: read the Phase 3 specification, decision log/amendments, UI brief/tokens, Python research modules, Rust application, schemas, prompts, packaging, and tests. Baseline execution was recorded before this audit: Rust tests 5/5, Python tests 10/10, pinned-model worker smoke passed, and the installed v0.1.3 bundle signature verified. No product behavior was changed during Phase A. The audit branch is `voicebench-audit-hardening-2026-12-04`.
 
 ## Current traceability matrix — 2026-12-05

@@ -71,7 +71,8 @@ def _sample_evidence(sample_id: str, text: str, start: int, end: int) -> dict[st
     }
 
 
-def _role_for_sentence(sentence: str, index: int, count: int) -> set[str]:
+def classify_rhetorical_roles(sentence: str, index: int, count: int) -> set[str]:
+    """Return coarse, observable rhetorical roles without inferring topic."""
     lower = sentence.casefold()
     roles: set[str] = set()
     if index == 0:
@@ -223,7 +224,7 @@ def build_style_dossier(
         distribution_evidence.append(_sample_evidence(sample_id, sample, 0, len(sample)))
 
         sentence_roles = {
-            sentence["sentence_index"]: _role_for_sentence(sentence["text"], index, len(sentences))
+            sentence["sentence_index"]: classify_rhetorical_roles(sentence["text"], index, len(sentences))
             for index, sentence in enumerate(sentences)
         }
         for feature_id, _, pattern in FEATURES:
@@ -367,4 +368,59 @@ def build_style_dossier(
             "k": independent_count,
             "traits": quirk_traits,
         },
+    }
+
+
+def compact_style_dossier_for_prompt(dossier: dict[str, Any]) -> dict[str, Any]:
+    """Keep style signals and a few evidence pointers while limiting prompt size."""
+    sample_set = dossier.get("sample_set", {})
+    language = dossier.get("language", {})
+
+    def prompt_evidence(refs: list[dict[str, Any]], limit: int) -> list[dict[str, Any]]:
+        return [
+            {
+                "sample_id": item.get("sample_id"),
+                "char_start": item.get("char_start"),
+                "char_end": item.get("char_end"),
+            }
+            for item in refs[:limit]
+        ]
+
+    return {
+        "schema_version": dossier.get("schema_version"),
+        "profile_id": dossier.get("profile_id"),
+        "language": {
+            "primary": language.get("primary", []),
+            "script": language.get("script", []),
+            "transliteration_patterns": language.get("transliteration_patterns", []),
+            "code_mixing_pairs": language.get("code_mixing_pairs", []),
+        },
+        "sample_set": {
+            "sample_count": sample_set.get("sample_count", 0),
+            "independent_source_cluster_count": len(set(sample_set.get("source_clusters", []))),
+        },
+        "traits": [
+            {
+                "trait_id": trait.get("trait_id"),
+                "category": trait.get("category"),
+                "description": trait.get("description"),
+                "status": trait.get("status"),
+                "confidence": trait.get("confidence"),
+                "scope": trait.get("scope", []),
+                "evidence": prompt_evidence(trait.get("evidence", []), 1),
+            }
+            for trait in dossier.get("traits", [])
+        ],
+        "distributions": [
+            {
+                "feature": distribution.get("feature"),
+                "unit": distribution.get("unit"),
+                "summary": distribution.get("summary", {}),
+                "confidence": distribution.get("confidence"),
+                "evidence": prompt_evidence(distribution.get("evidence", []), 1),
+            }
+            for distribution in dossier.get("distributions", [])
+        ],
+        "context_offsets": dossier.get("context_offsets", []),
+        "quirk_policy": dossier.get("quirk_policy", {"policy_id": "k_dependent", "k": 0, "traits": []}),
     }

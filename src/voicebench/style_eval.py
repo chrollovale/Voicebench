@@ -260,7 +260,15 @@ def compute_metrics(
     writer_ids = list(by_writer)
     arms = ["E_TinyStyler"] if external_baseline else ["A_zero_shot_one_line", "B_naive_few_shot"]
     if not long_form and not ai_source and not external_baseline:
-        arms += [name for name in ["C_wrong_voice_few_shot", "D_neutral_paraphrase"] if any(row["arm"] == name for row in records)]
+        arms += [
+            name
+            for name in [
+                "C_wrong_voice_few_shot",
+                "D_neutral_paraphrase",
+                "E_rhetorical_role_retrieval",
+            ]
+            if any(row["arm"] == name for row in records)
+        ]
     elif ai_source:
         arms = ["B_naive_few_shot"]
     for arm in arms:
@@ -330,12 +338,30 @@ def evaluate(
     long_form: bool = False,
     ai_source: bool = False,
     external_baseline: bool = False,
+    retrieval_experiment: bool = False,
 ) -> dict[str, Any]:
     config = read_json(CONFIG)
+    if retrieval_experiment and (split != "dev" or long_form or ai_source or external_baseline):
+        raise ValueError("The retrieval experiment evaluator is restricted to the short-text dev split.")
     if split == "test" and not (long_form or ai_source or external_baseline):
         require_frozen_test_protocol(config)
     selection = read_json(SELECTION)
-    if external_baseline:
+    if retrieval_experiment:
+        tasks = [task for task in selection["short_tasks"] if task["split"] == "dev"]
+        baseline_records = read_jsonl(RUN_DIR / "dev_outputs.jsonl")
+        baseline_records = [
+            row
+            for row in baseline_records
+            if row.get("arm") in {"A_zero_shot_one_line", "B_naive_few_shot"}
+            and row.get("seed") == config["dev_seeds"][-1]
+        ]
+        retrieval_records = [
+            row
+            for row in read_jsonl(RUN_DIR / "retrieval_dev_outputs.jsonl")
+            if row.get("seed") == config["dev_seeds"][-1]
+        ]
+        records = baseline_records + retrieval_records
+    elif external_baseline:
         tasks = [task for task in selection["short_tasks"] if task["split"] == "dev"]
         records = read_jsonl(RUN_DIR / "tinystyler_outputs.jsonl")
     elif long_form:
@@ -371,7 +397,9 @@ def evaluate(
         tasks, records, vectors, evaluator_name,
         long_form=long_form, ai_source=ai_source, external_baseline=external_baseline,
     )
-    if external_baseline:
+    if retrieval_experiment:
+        output_path = RUN_DIR / f"retrieval_dev_{evaluator_name}_metrics.json"
+    elif external_baseline:
         output_path = RUN_DIR / f"tinystyler_{evaluator_name}_metrics.json"
     elif long_form:
         output_path = RUN_DIR / f"long_{evaluator_name}_metrics.json"
@@ -391,10 +419,12 @@ def main() -> None:
     parser.add_argument("--long-form", action="store_true")
     parser.add_argument("--ai-source", action="store_true")
     parser.add_argument("--external-baseline", action="store_true")
+    parser.add_argument("--retrieval-experiment", action="store_true")
     args = parser.parse_args()
     evaluate(
         args.split, args.evaluator, long_form=args.long_form,
         ai_source=args.ai_source, external_baseline=args.external_baseline,
+        retrieval_experiment=args.retrieval_experiment,
     )
 
 

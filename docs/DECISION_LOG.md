@@ -184,3 +184,15 @@
 - Complete the single authorized short-text test pass on 200 held-out writers: 1,200 outputs, seed 42, temperature 0.3, top-p 0.9. Score once with the separate pinned STAR and StyleDistance evaluators; results and writer-bootstrap intervals are in `M0_PLAN.md`.
 - Both encoders show a modest B-over-A point lift at k=1, with weaker evidence under StyleDistance. Scores flatten or decline at higher k. Treat this only as descriptive public-blog evidence; it does not establish a product claim, user preference, long-form quality, proposition precision/recall, or a passing critical-error gate.
 - Do not change prompts, thresholds, model settings, selection, or design based on the test scores. The slow STAR/StyleDistance embedding pass exposed a harness observability issue: cache embeddings incrementally and report progress before the next large run.
+
+## 2026-12-06 — Amendment 023: add heuristic rhetorical-role retrieval
+
+- Build an in-memory index of profile sentences and select same-role examples by fixed surface-style vectors that do not inspect topic words. Diversify results across source clusters, use retrieved excerpts in the standard and Minimal-Edit prompts, and retain raw profile examples only as a no-match fallback.
+- Add content-free retrieval IDs to run traces and version the full and Minimal-Edit prompts. The retrieval path adds no model calls and persists no sample text.
+- Treat this as a heuristic M1 implementation only. Synthetic tests cover role matching, duplicate clusters, and topic-word swaps that preserve retrieval ranking. Human relevance calibration, learned-embedding comparison, phrase-bleed checks, and blind product-quality evaluation remain open. The already-scored M0 test results were not used to tune this feature.
+
+## 2026-12-07 — Amendment 024: record M1 retrieval pilot
+
+- Run the app's combined compact-Dossier/retrieval prompt on 20 development writers at all k values with seed 42. Both STAR and StyleDistance show mixed, overlapping intervals: STAR's retrieval point score is higher than B at k=3 but lower at k=1/2/5/10; StyleDistance differences are small and mixed. Do not claim a consistent retrieval lift.
+- Record higher local prompt latency (retrieval p95 15–17 seconds per short task versus 6–9 seconds for B) and mean prompt length 3.5k–4.3k tokens. Prompt preflight maximum was 6,716/8,192 tokens.
+- Keep retrieval experimental pending a Dossier-only control, a blinded human relevance/preference audit, and phrase-bleed checks. This development pilot did not use the test split; no changes were made from M0 test results.

@@ -190,6 +190,7 @@ class RunTrace(TypedDict):
     verifier_versions: list[str]
     source_word_count: int
     profile_sample_count: int
+    retrieval_ids: NotRequired[list[str]]
     chunk_count: int
     model_call_count: int
     rewrite_call_count: int

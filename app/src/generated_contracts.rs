@@ -498,6 +498,8 @@ pub mod run_trace {
         pub source_word_count: i64,
         #[serde(rename = "profile_sample_count")]
         pub profile_sample_count: i64,
+        #[serde(rename = "retrieval_ids", default)]
+        pub retrieval_ids: Option<Vec<String>>,
         #[serde(rename = "chunk_count")]
         pub chunk_count: i64,
         #[serde(rename = "model_call_count")]

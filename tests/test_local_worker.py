@@ -179,6 +179,34 @@ class LocalWorkerTests(unittest.TestCase):
         self.assertEqual(payload["source_passage"], "A new source sentence.")
         self.assertIn("Use tentative traits gently", prompt)
 
+    def test_rewrite_prompt_uses_role_retrieved_excerpts_as_reference(self) -> None:
+        from voicebench.rhetorical_retrieval import build_retrieval_index, retrieve_role_examples
+        from voicebench.style_dossier import build_style_dossier
+
+        samples = [
+            "The room was quiet. However, I stayed a little longer.",
+            "The walk was short. However, I kept thinking about it.",
+            "The morning was cold. Because the rain had stopped, I went outside.",
+        ]
+        dossier = build_style_dossier(samples, "Fictional voice", profile_id="profile-test")
+        retrieved = retrieve_role_examples(
+            build_retrieval_index(samples), "The train was late. However, the station stayed open."
+        )
+        prompt = build_prompt(
+            WordTokenizer(), samples, "The train was late. However, the station stayed open.",
+            "Standard", False, dossier, retrieved["examples"],
+        )
+        payload = json.loads(prompt.split("DATA_JSON:\n", 1)[1])
+
+        self.assertEqual(payload["reference_samples"], [item["text"] for item in retrieved["examples"]])
+        self.assertEqual(
+            [item["retrieval_id"] for item in payload["role_matched_examples"]],
+            [item["retrieval_id"] for item in retrieved["examples"]],
+        )
+        self.assertTrue(all("text" not in item for item in payload["role_matched_examples"]))
+        self.assertNotEqual(payload["reference_samples"], samples)
+        self.assertIn("rhetorical roles match the source", prompt)
+
     def test_minimal_edit_fit_prompt_uses_separate_untrusted_style_evidence(self) -> None:
         from voicebench.style_dossier import build_style_dossier
 
@@ -822,6 +850,9 @@ class LocalWorkerTests(unittest.TestCase):
                 for version in trace["verifier_versions"]
             ))
             self.assertIn("style_dossier_v1", trace["prompt_versions"])
+            self.assertIn("rhetorical_role_retrieval_v1", trace["prompt_versions"])
+            self.assertGreaterEqual(len(trace["retrieval_ids"]), 1)
+            self.assertTrue(all(item.startswith("ret-") for item in trace["retrieval_ids"]))
 
     def test_generate_rewrite_with_unavailable_self_check_is_never_verified(self) -> None:
         request = {

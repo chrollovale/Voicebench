@@ -23,6 +23,7 @@
     "verifier_versions": {"type": "array", "items": {"type": "string"}},
     "source_word_count": {"type": "integer", "minimum": 0},
     "profile_sample_count": {"type": "integer", "minimum": 0},
+    "retrieval_ids": {"type": "array", "description": "Content-free identifiers for locally retrieved rhetorical-role examples.", "items": {"type": "string"}},
     "chunk_count": {"type": "integer", "minimum": 0},
     "model_call_count": {"type": "integer", "minimum": 0},
     "rewrite_call_count": {"type": "integer", "minimum": 0},
