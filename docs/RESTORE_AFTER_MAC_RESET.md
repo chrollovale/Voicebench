@@ -8,7 +8,7 @@ Updated 2026-12-12. The public and private GitHub repositories are the source of
 
 ## What is preserved
 
-The repositories contain the Rust/macOS app, Python research harness, schemas, prompt templates, pinned experiment configurations, tests, aggregate research reports, and this recovery guide. The latest M1 evaluation output validator and phrase-overlap evaluator are source files. The human review packet builder is `scripts/build_m1_review_packet.mjs`.
+The repositories contain the Rust/macOS app, Python research harness, schemas, prompt templates, pinned experiment configurations, tests, aggregate research reports, and this recovery guide. The latest M1 evaluation output validator and phrase-overlap evaluator are source files. The human review packet builder is `scripts/build_m1_review_packet.mjs`. The app shell is available in the [v0.1.6 public release](https://github.com/chrollovale/Voicebench/releases/tag/v0.1.6) and its [private backup release](https://github.com/chrollovale/Voicebench-private/releases/tag/v0.1.6); both still require the checkout, Python environment, and local model cache.
 
 ## What is deliberately not uploaded
 
@@ -67,5 +67,5 @@ The workbook is written under ignored `outputs/`; the answer key is written unde
 - M0's one authorized held-out evaluation is complete. Its aggregate metrics are documented; the human proposition precision/recall and zero-critical-error gates are not passed. Never tune from the held-out test outputs.
 - M1 compares naive few-shot, Dossier-only, and rhetorical-role retrieval on 20 dev writers. Malformed prompt echoes and JSON-shaped responses are excluded from metrics; their attempts are recorded, not regenerated.
 - Retrieval remains experimental. The STAR and StyleDistance comparisons are mixed. Exact eight-token novel phrase overlap was found in some baseline B outputs and no valid E/F outputs, with wide confidence intervals.
-- A post-hoc source-change audit found many E/F generations token-identical or very close to their source. Investigate the prompt's rewrite strength on dev data before claiming that the app meaningfully shifts a draft into its target voice.
+- A post-hoc source-change audit found many E/F generations token-identical or very close to their source, and 46/87 paired outputs were exactly identical between the two arms. Investigate the prompt's rewrite strength on dev data before claiming that the app meaningfully shifts a draft into its target voice.
 - Next gates: review the M1 blind packet with human raters; fix and re-evaluate style transformation on dev; complete retrieval and k-dependent quirk ablations; then proceed through the approved human tiers only if results show signal. Code-mixing pilot remains planned after M2.

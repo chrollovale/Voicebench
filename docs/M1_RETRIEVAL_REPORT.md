@@ -1,6 +1,6 @@
 # M1 rhetorical retrieval pilot
 
-Updated 2026-12-09. This is a development-only pilot of the app's topic-blind rhetorical-role retrieval. It uses no locked test data and does not establish product-quality or safety claims.
+Updated 2026-12-12. The corrected score rerun was completed on 2026-12-09; this update adds post-hoc source-change diagnostics. This is a development-only pilot of the app's topic-blind rhetorical-role retrieval. It uses no locked test data and does not establish product-quality or safety claims.
 
 ## Method
 
@@ -27,6 +27,8 @@ Each score is mean unseen-reference pair accuracy with its 95% writer-bootstrap 
 The sample size for E by k is 18/19/15/17/19. STAR is mixed: retrieval is below B at k=1/2/10 and above B at k=3/5, with broad overlapping intervals. StyleDistance is near B at k=1/2/3, then lower at k=5/10. The paired comparison with the matched Dossier-only control is in [M1_DOSSIER_CONTROL_REPORT.md](M1_DOSSIER_CONTROL_REPORT.md). The pilot does not support a consistent quality-improvement claim.
 
 An exploratory post-hoc audit found token-identical-to-source E outputs in 10/18, 8/19, 5/15, 8/17, and 9/19 valid cases at k=1/2/3/5/10. Many other outputs were also very close to the source. This suggests the current prompt path often preserves the original wording without meaningfully applying target voice; this lexical diagnostic is not a preregistered style or meaning metric.
+
+The E and F arms themselves returned exactly identical trimmed text in 13/18, 10/19, 8/15, 8/17, and 7/18 paired cases at k=1/2/3/5/10. This reinforces that retrieval often has no observable effect at the pinned settings; see the matched-control report for normalized token comparisons.
 
 ## Output validity and latency
 

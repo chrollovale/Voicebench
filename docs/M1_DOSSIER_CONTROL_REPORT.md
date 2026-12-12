@@ -1,6 +1,6 @@
 # M1 Dossier-only control
 
-Updated 2026-12-09. This development comparison isolates the extra rhetorical-role examples from the compact style Dossier. It is not a product-quality or safety evaluation.
+Updated 2026-12-12. The corrected score rerun was completed on 2026-12-09; this update adds a post-hoc source-change diagnostic. This development comparison isolates the extra rhetorical-role examples from the compact style Dossier. It is not a product-quality or safety evaluation.
 
 ## Method
 
@@ -37,6 +37,8 @@ This post-hoc audit lowercases each text, extracts word tokens, and computes `di
 
 | Arm | k=1 | k=2 | k=3 | k=5 | k=10 |
 |---|---:|---:|---:|---:|---:|
+| E/F raw outputs exactly identical | 13/18 | 10/19 | 8/15 | 8/17 | 7/18 |
+| E/F same normalized token sequence | 15/18 | 12/19 | 11/15 | 12/17 | 10/18 |
 | E token-identical to source | 10/18 | 8/19 | 5/15 | 8/17 | 9/19 |
 | E mean token similarity | 0.988 | 0.968 | 0.948 | 0.966 | 0.942 |
 | E median token similarity | 1.000 | 0.990 | 0.982 | 0.996 | 0.996 |
@@ -45,6 +47,8 @@ This post-hoc audit lowercases each text, extracts word tokens, and computes `di
 | F median token similarity | 0.998 | 0.996 | 0.991 | 0.990 | 1.000 |
 
 Many E/F outputs make little or no lexical change from the source. This is a serious style-transfer limitation, not evidence of meaning preservation quality. The blind packet retains these valid identical outputs so reviewers can mark no difference. Investigate prompt-following and rewrite strength before claiming the product meaningfully adapts a source to a target voice.
+
+The seeded blind packet contains 12 exactly identical E/F pairs out of 15; this is retained as a no-difference outcome rather than filtering it away. Across all valid paired attempts, E and F returned byte-identical trimmed text in 46/87 cases, and the normalized word sequences matched in 60/87. These post-hoc counts explain why many human ratings may be ties; they are descriptive, not preregistered acceptance metrics.
 
 ## Prompt size and latency
 

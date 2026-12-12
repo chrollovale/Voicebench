@@ -216,4 +216,9 @@
 - Prepare a 15-pair blind comparison with three pairs each at k=1/2/3/5/10, 15 distinct writers, randomized A/B positions, source passages, held-out voice references, and profile samples. Exclude invalid outputs but retain valid identical E/F responses as legitimate no-difference evidence.
 - Keep the arm mapping in a local ignored answer key; the workbook does not disclose writer IDs or system arms. Validate the saved workbook after export, including its four sheets, rating drop-downs, saved typography, and print layout.
 - The packet is a development review aid, not a completed human study. Await review before claiming retrieval benefit or expanding to the next human tier.
-- A post-hoc lexical audit found 5–10 valid E/F outputs per k with the same normalized token sequence as their source. Treat this as a prompt-following/style-change warning, not a preregistered metric. Keep these cases in the blind packet and investigate rewrite strength before any product-quality claim.
+
+## 2026-12-12 — M1 output-identity diagnostic
+
+- A post-hoc lexical audit found 5–10 valid E/F outputs per k with the same normalized token sequence as their source. Treat this as a prompt-following/style-change warning, not a preregistered metric.
+- Across all 87 valid paired E/F attempts, 46 trimmed outputs were exactly identical and 60 had the same normalized token sequence. The seeded 15-pair packet contains 12 exact ties. Keep the ties in the human review; do not condition the packet on observed output differences.
+- This diagnostic used cached M1 development data only. No prompts, model settings, thresholds, or test results changed. Investigate rewrite strength before any product-quality claim.
