@@ -6,6 +6,7 @@ from pathlib import Path
 
 import numpy as np
 
+from voicebench.output_validation import evaluation_output_issue
 from voicebench.style_eval import compute_metrics, embed_all, evaluate, load_embedding_cache, sha
 
 
@@ -22,6 +23,30 @@ class FakeEncoder:
 
 
 class EmbeddingCacheTests(unittest.TestCase):
+    def test_output_validation_rejects_prompt_echo_but_keeps_plain_rewrites(self):
+        self.assertIsNone(evaluation_output_issue("A plain rewritten passage."))
+        self.assertEqual(
+            evaluation_output_issue('```json\n{"source_passage":"echoed input"}\n```'),
+            "prompt_echo",
+        )
+        self.assertEqual(
+            evaluation_output_issue('```json\n{"sentence":"rewritten text","polarity":"asserted"}\n```'),
+            "structured_output",
+        )
+        self.assertEqual(
+            evaluation_output_issue('{"sentence":"rewritten text","polarity":'),
+            "structured_output",
+        )
+        self.assertEqual(
+            evaluation_output_issue('```json\n{"sentence":"rewritten text"\n```'),
+            "structured_output",
+        )
+        self.assertEqual(
+            evaluation_output_issue('```json\n{"sentence":"rewritten text"'),
+            "structured_output",
+        )
+        self.assertEqual(evaluation_output_issue("   "), "empty_output")
+
     def test_writes_incremental_batches_and_reuses_cache(self):
         with tempfile.TemporaryDirectory() as temp_dir:
             cache_path = Path(temp_dir) / "embeddings.jsonl"
@@ -123,6 +148,7 @@ class EmbeddingCacheTests(unittest.TestCase):
                 ("A_zero_shot_one_line", 0),
                 ("B_naive_few_shot", 1),
                 ("E_rhetorical_role_retrieval", 1),
+                ("F_dossier_only_control", 1),
             ]:
                 records.append(
                     {
@@ -136,6 +162,18 @@ class EmbeddingCacheTests(unittest.TestCase):
                         "output_tokens": 4,
                     }
                 )
+        records.append(
+            {
+                "task_id": tasks[0]["task_id"],
+                "writer_id": tasks[0]["writer_id"],
+                "voice_target_id": tasks[0]["writer_id"],
+                "arm": "E_rhetorical_role_retrieval",
+                "k": 1,
+                "output": '```json {"source_passage":"echoed data"}```',
+                "latency_seconds": 1.0,
+                "output_tokens": 4,
+            }
+        )
         texts = [
             text
             for task in tasks
@@ -149,9 +187,24 @@ class EmbeddingCacheTests(unittest.TestCase):
         metrics = compute_metrics(tasks, records, vectors, "fake")
 
         self.assertIn("E_rhetorical_role_retrieval", metrics["arms"])
+        self.assertIn("F_dossier_only_control", metrics["arms"])
         self.assertEqual(
             metrics["arms"]["E_rhetorical_role_retrieval"]["1"]["n_generations"], 2
         )
+        self.assertEqual(
+            metrics["arms"]["F_dossier_only_control"]["1"]["n_generations"], 2
+        )
+        paired = metrics["paired_unseen_reference_pair_accuracy_differences"]
+        self.assertIn(
+            "E_rhetorical_role_retrieval_minus_F_dossier_only_control", paired
+        )
+        self.assertEqual(
+            paired[
+                "E_rhetorical_role_retrieval_minus_F_dossier_only_control"
+            ]["1"]["n_writers"],
+            2,
+        )
+        self.assertEqual(metrics["excluded_invalid_outputs"]["E_rhetorical_role_retrieval"]["prompt_echo"], 1)
 
 
 if __name__ == "__main__":

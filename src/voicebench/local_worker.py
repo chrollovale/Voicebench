@@ -198,6 +198,7 @@ def build_prompt(
     minimal_edit: bool,
     dossier: dict[str, Any] | None = None,
     retrieved_examples: list[dict[str, Any]] | None = None,
+    include_reference_samples_when_no_retrieval: bool = True,
 ) -> str:
     minimal_guidance = (
         "Minimal edits are enforced by a separate sentence-level preservation pass."
@@ -207,7 +208,7 @@ def build_prompt(
     reference_samples = (
         [item["text"] for item in retrieved_examples]
         if retrieved_examples
-        else samples
+        else (samples if include_reference_samples_when_no_retrieval else [])
     )
     retrieval_metadata = [
         {

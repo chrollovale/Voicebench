@@ -11,6 +11,7 @@ from typing import Any
 import numpy as np
 
 from .evaluation_protocol import require_frozen_test_protocol
+from .output_validation import evaluation_output_issue
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -236,6 +237,19 @@ def compute_metrics(
     tasks: list[dict[str, Any]], records: list[dict[str, Any]], vectors: dict[str, np.ndarray], evaluator: str,
     long_form: bool = False, ai_source: bool = False, external_baseline: bool = False,
 ) -> dict[str, Any]:
+    valid_records: list[dict[str, Any]] = []
+    excluded_invalid_outputs: dict[str, dict[str, int]] = defaultdict(lambda: defaultdict(int))
+    for row in records:
+        issue = (
+            evaluation_output_issue(row.get("output", ""))
+            if row.get("arm") in {"E_rhetorical_role_retrieval", "F_dossier_only_control"}
+            else None
+        )
+        if issue:
+            excluded_invalid_outputs[row["arm"]][issue] += 1
+        else:
+            valid_records.append(row)
+    records = valid_records
     by_writer = {task["writer_id"]: task for task in tasks}
     task_by_id = {task["task_id"]: task for task in tasks}
     refs = {
@@ -256,6 +270,9 @@ def compute_metrics(
         "stratum": "long_form" if long_form else ("ai_generated_source" if ai_source else "short_text"),
         "k_values": k_values,
         "arms": {},
+        "excluded_invalid_outputs": {
+            arm: dict(reasons) for arm, reasons in excluded_invalid_outputs.items()
+        },
     }
     writer_ids = list(by_writer)
     arms = ["E_TinyStyler"] if external_baseline else ["A_zero_shot_one_line", "B_naive_few_shot"]
@@ -266,6 +283,7 @@ def compute_metrics(
                 "C_wrong_voice_few_shot",
                 "D_neutral_paraphrase",
                 "E_rhetorical_role_retrieval",
+                "F_dossier_only_control",
             ]
             if any(row["arm"] == name for row in records)
         ]
@@ -329,6 +347,46 @@ def compute_metrics(
             for name in metric_names:
                 summary[name] = bootstrap({w: values.get(name, []) for w, values in per_writer.items()})
             result["arms"][arm][str(k)] = summary
+
+    # M1 comparisons use the same writer in each arm. Bootstrap the per-writer
+    # score differences so intervals reflect the paired dev design.
+    paired_specs = [
+        ("E_rhetorical_role_retrieval", "F_dossier_only_control"),
+        ("E_rhetorical_role_retrieval", "B_naive_few_shot"),
+        ("F_dossier_only_control", "B_naive_few_shot"),
+    ]
+    available_arms = {row["arm"] for row in records}
+    paired_differences: dict[str, Any] = {}
+    for left_arm, right_arm in paired_specs:
+        if left_arm not in available_arms or right_arm not in available_arms:
+            continue
+        comparison_key = f"{left_arm}_minus_{right_arm}"
+        paired_differences[comparison_key] = {}
+        for k in k_values:
+            differences_by_writer: dict[str, list[float]] = defaultdict(list)
+            for task in tasks:
+                left_k = 0 if left_arm == "A_zero_shot_one_line" else k
+                right_k = 0 if right_arm == "A_zero_shot_one_line" else k
+                left_rows = record_map[(task["task_id"], left_arm, left_k)]
+                right_rows = record_map[(task["task_id"], right_arm, right_k)]
+                if not left_rows or not right_rows:
+                    continue
+
+                def unseen_pair_accuracy(rows: list[dict[str, Any]]) -> float:
+                    target = rows[0].get("voice_target_id", task["writer_id"])
+                    candidate = vectors[sha(rows[0]["output"])]
+                    scores = {writer: cosine(candidate, ref) for writer, ref in refs.items()}
+                    own = scores[target]
+                    return float(
+                        np.mean([own > score for writer, score in scores.items() if writer != target])
+                    )
+
+                differences_by_writer[task["writer_id"]].append(
+                    unseen_pair_accuracy(left_rows) - unseen_pair_accuracy(right_rows)
+                )
+            paired_differences[comparison_key][str(k)] = bootstrap(differences_by_writer)
+    if paired_differences:
+        result["paired_unseen_reference_pair_accuracy_differences"] = paired_differences
     return result
 
 
@@ -360,7 +418,12 @@ def evaluate(
             for row in read_jsonl(RUN_DIR / "retrieval_dev_outputs.jsonl")
             if row.get("seed") == config["dev_seeds"][-1]
         ]
-        records = baseline_records + retrieval_records
+        dossier_only_records = [
+            row
+            for row in read_jsonl(RUN_DIR / "dossier_only_dev_outputs.jsonl")
+            if row.get("seed") == config["dev_seeds"][-1]
+        ]
+        records = baseline_records + retrieval_records + dossier_only_records
     elif external_baseline:
         tasks = [task for task in selection["short_tasks"] if task["split"] == "dev"]
         records = read_jsonl(RUN_DIR / "tinystyler_outputs.jsonl")
@@ -398,7 +461,7 @@ def evaluate(
         long_form=long_form, ai_source=ai_source, external_baseline=external_baseline,
     )
     if retrieval_experiment:
-        output_path = RUN_DIR / f"retrieval_dev_{evaluator_name}_metrics.json"
+        output_path = RUN_DIR / f"m1_dev_{evaluator_name}_metrics.json"
     elif external_baseline:
         output_path = RUN_DIR / f"tinystyler_{evaluator_name}_metrics.json"
     elif long_form:
@@ -419,7 +482,11 @@ def main() -> None:
     parser.add_argument("--long-form", action="store_true")
     parser.add_argument("--ai-source", action="store_true")
     parser.add_argument("--external-baseline", action="store_true")
-    parser.add_argument("--retrieval-experiment", action="store_true")
+    parser.add_argument(
+        "--retrieval-experiment",
+        action="store_true",
+        help="evaluate M1 retrieval against the matched Dossier-only control",
+    )
     args = parser.parse_args()
     evaluate(
         args.split, args.evaluator, long_form=args.long_form,

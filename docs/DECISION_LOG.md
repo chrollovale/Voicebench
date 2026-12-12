@@ -196,3 +196,24 @@
 - Run the app's combined compact-Dossier/retrieval prompt on 20 development writers at all k values with seed 42. Both STAR and StyleDistance show mixed, overlapping intervals: STAR's retrieval point score is higher than B at k=3 but lower at k=1/2/5/10; StyleDistance differences are small and mixed. Do not claim a consistent retrieval lift.
 - Record higher local prompt latency (retrieval p95 15–17 seconds per short task versus 6–9 seconds for B) and mean prompt length 3.5k–4.3k tokens. Prompt preflight maximum was 6,716/8,192 tokens.
 - Keep retrieval experimental pending a Dossier-only control, a blinded human relevance/preference audit, and phrase-bleed checks. This development pilot did not use the test split; no changes were made from M0 test results.
+
+## 2026-12-07 — Amendment 025: record matched M1 Dossier-only control
+
+- Add a development control that retains the same evidence-linked Dossier but supplies neither raw sample excerpts nor role-retrieved examples. Its prompt preflight passed for all 20 writers and five k values (maximum 6,334/8,192 tokens); 100 outputs were generated at the same pinned model, seed, temperature, and top-p as retrieval.
+- Add writer-paired bootstrap intervals for retrieval-minus-Dossier-only unseen-reference style accuracy. STAR shows positive intervals at k=2/3, while StyleDistance is mixed and all paired intervals include zero; k=10 favors Dossier-only by point estimate. With 20 writers, ten exploratory comparisons, and no multiplicity adjustment, keep retrieval experimental and make no quality-improvement claim.
+- Dossier-only mean prompt length is 3,372–3,891 tokens versus 3,457–4,268 for retrieval; mean latency is 8.45–9.08 seconds versus 8.94–10.33 seconds. This is a single-seed short-text development result, not a long-form or user study. No held-out test data or threshold changes were used.
+- Close the Dossier-only attribution gap. Continue with blind human relevance/preference review and phrase-bleed checks before a product claim.
+
+## 2026-12-09 — Amendment 026: reject malformed evaluator outputs and rescore M1
+
+- A review of blinded M1 outputs found both echoed prompt data and whole structured JSON responses in arms E and F. Add a shared fail-closed evaluation filter for empty output, prompt echoes, valid JSON objects/arrays, and malformed JSON-shaped output, including fenced responses.
+- Recompute STAR, StyleDistance, and exact phrase-overlap results from the cached outputs. Exclude 12/100 E outputs (10 prompt echoes, 2 structured responses) and 4/100 F outputs (prompt echoes); do not regenerate them. No model, prompt, seed, temperature, top-p, retrieval design, or decision threshold changed.
+- The corrected E−F comparison remains mixed across the two evaluators. Exact eight-token phrase overlap is observed in B at k=1/2/5 and in no valid E/F outputs; intervals remain too wide to infer zero risk. See the updated M1 reports.
+- This correction used only short-text development writers. The locked test split was not accessed, and previous M1 score tables are superseded by the corrected reports.
+
+## 2026-12-09 — M1 blind review packet prepared
+
+- Prepare a 15-pair blind comparison with three pairs each at k=1/2/3/5/10, 15 distinct writers, randomized A/B positions, source passages, held-out voice references, and profile samples. Exclude invalid outputs but retain valid identical E/F responses as legitimate no-difference evidence.
+- Keep the arm mapping in a local ignored answer key; the workbook does not disclose writer IDs or system arms. Validate the saved workbook after export, including its four sheets, rating drop-downs, saved typography, and print layout.
+- The packet is a development review aid, not a completed human study. Await review before claiming retrieval benefit or expanding to the next human tier.
+- A post-hoc lexical audit found 5–10 valid E/F outputs per k with the same normalized token sequence as their source. Treat this as a prompt-following/style-change warning, not a preregistered metric. Keep these cases in the blind packet and investigate rewrite strength before any product-quality claim.

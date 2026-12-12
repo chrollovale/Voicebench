@@ -2,6 +2,7 @@ import json
 import unittest
 
 from voicebench.rhetorical_retrieval import build_retrieval_index, retrieve_role_examples
+from voicebench.phrase_bleed import exact_novel_profile_match, summarize_phrase_bleed
 from voicebench.tier0_retrieval_runner import make_prompt
 
 
@@ -17,6 +18,52 @@ class SimpleTokenizer:
 
 
 class RhetoricalRetrievalTests(unittest.TestCase):
+    def test_phrase_bleed_finds_exact_profile_phrase_not_present_in_source(self):
+        profile = "After the long walk, I noticed the light moving through the old oak branches."
+        source = "The morning was quiet and the road was empty."
+        output = "After the long walk, I noticed the light moving through the old oak branches."
+
+        result = exact_novel_profile_match(output, source, [profile], min_tokens=8)
+
+        self.assertTrue(result["has_match"])
+        self.assertGreaterEqual(result["longest_match_tokens"], 8)
+
+    def test_phrase_bleed_ignores_phrases_already_in_source(self):
+        phrase = "After the long walk, I noticed the light moving through the old oak branches."
+
+        result = exact_novel_profile_match(phrase, phrase, [phrase], min_tokens=8)
+
+        self.assertFalse(result["has_match"])
+        self.assertEqual(result["longest_match_tokens"], 0)
+
+    def test_phrase_bleed_ignores_short_overlaps_and_rejects_invalid_threshold(self):
+        phrase = "After the long walk, I noticed the light moving through the old oak branches."
+
+        result = exact_novel_profile_match(phrase, "", [phrase], min_tokens=20)
+
+        self.assertFalse(result["has_match"])
+        with self.assertRaisesRegex(ValueError, "must be positive"):
+            exact_novel_profile_match(phrase, "", [phrase], min_tokens=0)
+
+    def test_phrase_bleed_uses_only_samples_available_at_k(self):
+        phrase = "After the long walk, I noticed the light moving through the old oak branches."
+        task = {
+            "task_id": "writer-a",
+            "writer_id": "writer-a",
+            "source_text": "A different short source passage.",
+            "profile_samples": ["A short first sample.", phrase],
+        }
+        record = {
+            "task_id": "writer-a",
+            "arm": "B_naive_few_shot",
+            "k": 1,
+            "output": phrase,
+        }
+
+        metrics = summarize_phrase_bleed([task], [record])
+
+        self.assertEqual(metrics["arms"]["B_naive_few_shot"]["1"]["outputs_with_match"], 0)
+
     def test_retrieval_matches_rhetorical_role_and_keeps_cluster_diversity(self):
         samples = [
             "The room was quiet. However, I kept writing through the night.",
@@ -93,6 +140,26 @@ class RhetoricalRetrievalTests(unittest.TestCase):
         self.assertEqual(first, second)
         payload = json.loads(first[0].split("DATA_JSON:\n", 1)[1])
         self.assertNotIn("consent", payload["style_dossier"])
+
+    def test_dossier_only_control_keeps_samples_and_omits_retrieved_examples(self):
+        task = {
+            "task_id": "short-dev-control",
+            "profile_samples": [
+                "The room was quiet. However, I stayed a little longer.",
+                "The walk was short. However, I kept thinking about it.",
+                "The morning was cold. Because the rain stopped, I went outside.",
+            ],
+            "source_text": "The station was empty. However, the lights remained on.",
+        }
+        prompt, retrieval_ids = make_prompt(
+            task, 3, SimpleTokenizer(), include_retrieval=False
+        )
+        payload = json.loads(prompt.split("DATA_JSON:\n", 1)[1])
+
+        self.assertEqual(retrieval_ids, [])
+        self.assertEqual(payload["role_matched_examples"], [])
+        self.assertEqual(payload["reference_samples"], [])
+        self.assertIsNotNone(payload["style_dossier"])
 
 
 if __name__ == "__main__":
